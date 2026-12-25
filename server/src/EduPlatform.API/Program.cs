@@ -71,7 +71,7 @@ builder.Services.AddScoped<IStorageService, SupabaseStorageService>();
 
 
 var supabaseUrl = builder.Configuration["Supabase:Url"];
-var supabaseKey = builder.Configuration["Supabase:ServiceKey"]; 
+var supabaseKey = builder.Configuration["Supabase:ServiceKey"];
 var supabase = new Supabase.Client(supabaseUrl, supabaseKey);
 await supabase.InitializeAsync();
 builder.Services.AddSingleton(supabase);
