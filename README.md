@@ -114,7 +114,7 @@ Password: 2504
 ```
 edu-platform/
 │
-├── backend/
+├── server/
 │   ├── src/
 │   │   ├── EduPlatform.API            # Controllers, Middleware, Swagger
 │   │   ├── EduPlatform.Application    # DTOs, Services, Validators, CQRS
@@ -123,7 +123,7 @@ edu-platform/
 │   │   └── EduPlatform.Shared         # Shared utilities
 │   └── tests/
 │
-├── frontend/
+├── client/
 │   ├── src/
 │   ├── public/
 │   └── components/
