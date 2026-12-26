@@ -1,0 +1,16 @@
+{
+  "dotnetAcquisitionExtension.existingDotnetPath": [
+    {
+      "extensionId": "ms-dotnettools.csharp",
+      "path": "/home/duythai/.dotnet/dotnet"
+    },
+    {
+      "extensionId": "ms-dotnettools.csdevkit",
+      "path": "/home/duythai/.dotnet/dotnet"
+    }
+  ],
+  "terminal.integrated.env.linux": {
+    "DOTNET_ROOT": "/home/duythai/.dotnet",
+    "PATH": "/home/duythai/.dotnet:/home/duythai/.dotnet/tools:${env:PATH}"
+  }
+}

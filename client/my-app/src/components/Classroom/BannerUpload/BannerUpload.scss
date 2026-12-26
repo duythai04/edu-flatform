@@ -1,0 +1,107 @@
+.banner-upload {
+  min-width: 0;
+
+  .bu-preview {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid #dedede;
+    border-radius: 3px;
+  }
+
+  .bu-preview-label {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    padding: 6px 10px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 11px;
+  }
+
+  .bu-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .bu-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 13px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    background: #fff;
+    color: #243b53;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover {
+      background: #f5f6f8;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .bu-remove {
+    color: #777;
+  }
+
+  .bu-file-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid #dedede;
+    border-radius: 3px;
+    background: #f7f8fa;
+    color: #526d82;
+
+    svg {
+      flex-shrink: 0;
+    }
+  }
+
+  .bu-file-details {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+
+    strong {
+      font-size: 12px;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+
+    span {
+      font-size: 11px;
+      color: #888;
+    }
+  }
+
+  .bu-note {
+    margin: 12px 0 0;
+    font-size: 11px;
+    line-height: 1.7;
+    color: #888;
+  }
+
+  .bu-error {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 12px;
+    color: #a33b35;
+    font-size: 12px;
+  }
+}

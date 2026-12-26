@@ -1,12 +1,11 @@
 using EduPlatform.Application.DTOs.Classroom;
 
-namespace EduPlatform.Application.Interfaces
+namespace EduPlatform.Application.Interfaces;
+
+public interface IClassroomService
 {
-    public interface IClassroomService
-    {
-
-        Task<ClassroomDetailDto> GetClassroomDetailAsync(Guid classId, Guid userId);
-
-
-    }
+    Task<ClassroomDetailDto?> GetClassroomDetailAsync(
+        Guid classId,
+        Guid userId
+    );
 }

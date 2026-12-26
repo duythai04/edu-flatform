@@ -1,499 +1,771 @@
-import React, { useState, useEffect, useContext, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useState, useEffect, useContext, useRef, useCallback } from "react";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import {
+  ArrowLeft,
   FileText,
   Paperclip,
-  Send,
-  ChevronLeft,
-  MoreVertical,
   ExternalLink,
-  Loader2,
   AlertCircle,
-  MoreHorizontal,
-  UploadCloud,
   X,
   CheckCircle2,
   Clock,
-  RefreshCcw,
   Users,
+  Upload,
+  ArrowRight,
 } from "lucide-react";
-import "./AssignmentDetail.scss";
+
 import { AuthContext } from "../../contexts/AuthContext";
 import { API_BASE_URL } from "../../config/api";
 import { safeFetch } from "../../config/fetchHelper";
 
-const formatFileSize = (bytes) => {
-  if (!bytes) return "0 Bytes";
-  const k = 1024;
-  const sizes = ["Bytes", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-};
+import "./AssignmentDetail.scss";
 
-const StatusBadge = ({ isSubmitted, isLate }) => {
-  if (isSubmitted && isLate)
+function formatFileSize(bytes) {
+  if (!bytes || bytes < 0) return "0 B";
+
+  const units = ["B", "KB", "MB", "GB"];
+  const index = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1,
+  );
+
+  return `${Number((bytes / 1024 ** index).toFixed(2))} ${units[index]}`;
+}
+
+function parseDate(value) {
+  if (!value) return null;
+
+  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+    ? value
+    : `${value}Z`;
+
+  const date = new Date(normalized);
+
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatDate(value, includeTime = false) {
+  const date = parseDate(value);
+
+  if (!date) return "Không xác định";
+
+  const options = {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  };
+
+  if (includeTime) {
+    options.hour = "2-digit";
+    options.minute = "2-digit";
+  }
+
+  return date.toLocaleString("vi-VN", options);
+}
+
+function getFileUrl(url) {
+  if (!url) return "";
+
+  if (/^https?:\/\//i.test(url)) {
+    return url;
+  }
+
+  return `${API_BASE_URL.replace(/\/$/, "")}/${url.replace(/^\/+/, "")}`;
+}
+
+function StatusBadge({ isSubmitted, isLate, isExpired }) {
+  if (isSubmitted && isLate) {
     return (
-      <span className="status-badge late">
-        <Clock size={13} /> Nộp muộn
+      <span className="assignment-status late">
+        <Clock size={13} />
+        Nộp muộn
       </span>
     );
-  if (isSubmitted)
+  }
+
+  if (isSubmitted) {
     return (
-      <span className="status-badge submitted">
-        <CheckCircle2 size={13} /> Đã nộp
+      <span className="assignment-status submitted">
+        <CheckCircle2 size={13} />
+        Đã nộp
       </span>
     );
-  return <span className="status-badge assigned">Đã giao</span>;
-};
+  }
 
-// Student Sidebar
-const StudentSidebar = ({ data, assignmentId, token, onRefresh }) => {
+  if (isExpired) {
+    return (
+      <span className="assignment-status expired">
+        <AlertCircle size={13} />
+        Quá hạn
+      </span>
+    );
+  }
+
+  return <span className="assignment-status assigned">Chưa nộp</span>;
+}
+
+function AttachmentItem({ file }) {
+  return (
+    <a
+      href={getFileUrl(file.fileUrl)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="assignment-attachment"
+    >
+      <div className="attachment-icon">
+        <FileText size={22} strokeWidth={1.6} />
+      </div>
+
+      <div className="attachment-information">
+        <span className="attachment-name">
+          {file.fileName || "Tài liệu đính kèm"}
+        </span>
+
+        <span className="attachment-size">{formatFileSize(file.fileSize)}</span>
+      </div>
+
+      <ExternalLink size={15} className="attachment-link-icon" />
+    </a>
+  );
+}
+
+function StudentSidebar({ data, assignmentId, token, onRefresh }) {
+  const [selectedFile, setSelectedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [unsubmitting, setUnsubmitting] = useState(false);
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [errorMsg, setErrorMsg] = useState(null);
+  const [error, setError] = useState("");
+
   const fileRef = useRef(null);
 
-  const isLate =
-    data.isSubmitted &&
-    data.mySubmission?.submittedAt &&
-    new Date(data.mySubmission.submittedAt) > new Date(data.dueDate);
+  const submission = data.mySubmission;
+  const deadline = parseDate(data.dueDate);
+  const submittedAt = parseDate(submission?.submittedAt);
+
+  const isExpired = Boolean(deadline && deadline < new Date());
+
+  const isLate = Boolean(
+    data.isSubmitted && submittedAt && deadline && submittedAt > deadline,
+  );
 
   const handleFileChange = (e) => {
-    if (e.target.files[0]) {
-      setSelectedFile(e.target.files[0]);
-      setErrorMsg(null);
+    const file = e.target.files?.[0];
+
+    e.target.value = "";
+
+    if (!file) return;
+
+    if (file.size > 20 * 1024 * 1024) {
+      setError("Dung lượng tệp không được vượt quá 20 MB.");
+      return;
+    }
+
+    setSelectedFile(file);
+    setError("");
+  };
+
+  const removeFile = () => {
+    setSelectedFile(null);
+    setError("");
+
+    if (fileRef.current) {
+      fileRef.current.value = "";
     }
   };
 
-  // POST /api/submission  — multipart/form-data: { file, assignmentId }
   const handleSubmit = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || uploading) return;
 
-    const MAX_SIZE = 20 * 1024 * 1024;
-    if (selectedFile.size > MAX_SIZE) {
-      setErrorMsg("File vượt quá giới hạn 20 MB.");
+    if (!token) {
+      setError("Phiên đăng nhập đã hết hạn.");
       return;
     }
 
     setUploading(true);
-    setErrorMsg(null);
+    setError("");
+
     try {
       const formData = new FormData();
+
       formData.append("file", selectedFile);
       formData.append("assignmentId", assignmentId);
 
-      const res = await safeFetch(`${API_BASE_URL}/api/submission`, {
+      const response = await safeFetch(`${API_BASE_URL}/api/submission`, {
         method: "POST",
-        headers: { Authorization: "Bearer " + token },
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
         body: formData,
       });
 
-      if (res.ok) {
-        setSelectedFile(null);
-        onRefresh();
-      } else {
-        const msg = typeof res.data === "string" ? res.data : null;
-        setErrorMsg(msg || "Nộp bài thất bại. Vui lòng thử lại.");
+      if (!response.ok) {
+        const message =
+          typeof response.data === "string"
+            ? response.data
+            : response.data?.message;
+
+        setError(
+          message ||
+            (response.status === 0
+              ? "Không thể kết nối đến máy chủ."
+              : "Nộp bài thất bại. Vui lòng thử lại."),
+        );
+
+        return;
       }
-    } catch (err) {
-      console.error("Lỗi nộp bài:", err);
-      setErrorMsg("Lỗi kết nối. Vui lòng kiểm tra mạng.");
+
+      setSelectedFile(null);
+      await onRefresh();
+    } catch {
+      setError("Đã xảy ra lỗi khi nộp bài.");
     } finally {
       setUploading(false);
     }
   };
 
-  // DELETE /api/submission/{id}  — hủy nộp bài
   const handleUnsubmit = async () => {
-    if (!window.confirm("Bạn có chắc muốn hủy nộp bài?")) return;
+    if (!submission?.id || unsubmitting) return;
+
+    if (!window.confirm("Bạn có chắc chắn muốn hủy nộp bài?")) {
+      return;
+    }
 
     setUnsubmitting(true);
-    setErrorMsg(null);
+    setError("");
+
     try {
-      const res = await safeFetch(
-        `${API_BASE_URL}/api/submission/${data.mySubmission?.id}`,
+      const response = await safeFetch(
+        `${API_BASE_URL}/api/submission/${submission.id}`,
         {
           method: "DELETE",
-          headers: { Authorization: "Bearer " + token },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         },
       );
 
-      if (res.ok) {
-        onRefresh();
-      } else if (res.status === 403) {
-        setErrorMsg("Bạn không có quyền hủy bài nộp này.");
-      } else if (res.status === 404) {
-        setErrorMsg("Không tìm thấy bài nộp.");
-      } else {
-        setErrorMsg("Hủy nộp thất bại. Vui lòng thử lại.");
+      if (response.ok) {
+        await onRefresh();
+        return;
       }
-    } catch (err) {
-      console.error("Lỗi hủy nộp:", err);
-      setErrorMsg("Lỗi kết nối. Vui lòng kiểm tra mạng.");
+
+      if (response.status === 403) {
+        setError("Bạn không có quyền hủy bài nộp này.");
+        return;
+      }
+
+      if (response.status === 404) {
+        setError("Không tìm thấy bài nộp.");
+        return;
+      }
+
+      setError(
+        typeof response.data === "string"
+          ? response.data
+          : response.data?.message ||
+              "Không thể hủy nộp bài. Vui lòng thử lại.",
+      );
+    } catch {
+      setError("Đã xảy ra lỗi khi hủy nộp bài.");
     } finally {
       setUnsubmitting(false);
     }
   };
 
   return (
-    <div className="sidebar-card work-card">
-      <div className="card-header">
-        <h2>Bài tập của bạn</h2>
-        <StatusBadge isSubmitted={data.isSubmitted} isLate={isLate} />
+    <section className="assignment-panel submission-panel">
+      <div className="assignment-panel-header">
+        <h2>Bài làm của bạn</h2>
+
+        <StatusBadge
+          isSubmitted={data.isSubmitted}
+          isLate={isLate}
+          isExpired={isExpired}
+        />
       </div>
 
-      <div className="card-content">
-        {/* Hiển thị lỗi nếu có */}
-        {errorMsg && (
-          <div className="error-banner">
-            <AlertCircle size={14} />
-            <span>{errorMsg}</span>
+      <div className="assignment-panel-body">
+        {error && (
+          <div className="assignment-error" role="alert">
+            <AlertCircle size={16} />
+            <span>{error}</span>
           </div>
         )}
 
         {data.isSubmitted ? (
-          //  Đã nộp bài
-          <div className="submitted-view">
-            {/* Link tải file đã nộp */}
-            {data.mySubmission?.fileUrl && (
-              <a
-                href={
-                  data.mySubmission.fileUrl.startsWith("http")
-                    ? data.mySubmission.fileUrl
-                    : `${API_BASE_URL}${data.mySubmission.fileUrl}`
-                }
-                target="_blank"
-                rel="noreferrer"
-                className="submitted-file-row"
-              >
-                <FileText size={18} />
-                <span>{data.mySubmission.fileName || "Tệp đã nộp"}</span>
-                <ExternalLink size={14} />
-              </a>
-            )}
+          <div className="submitted-work">
+            <div className="submission-information">
+              <span className="section-label">Bài đã nộp</span>
 
-            {/* Hiển thị nội dung text nếu không có file */}
-            {!data.mySubmission?.fileUrl && data.mySubmission?.content && (
-              <div className="submitted-content">
-                <p>{data.mySubmission.content}</p>
-              </div>
-            )}
+              {submission?.fileUrl && (
+                <a
+                  href={getFileUrl(submission.fileUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="submitted-file"
+                >
+                  <FileText size={19} strokeWidth={1.6} />
 
-            {/* Điểm số */}
-            {data.mySubmission?.score != null ? (
-              <div className="grade-display">
-                <span className="score">{data.mySubmission.score}</span>
-                <span className="total">/ {data.maxScore} điểm</span>
-              </div>
-            ) : (
-              <p className="grade-pending">Chờ chấm điểm...</p>
-            )}
+                  <span>{submission.fileName || "Tệp đã nộp"}</span>
 
-            {/* Thời gian nộp */}
-            {data.mySubmission?.submittedAt && (
-              <p className="submitted-time">
-                Đã nộp lúc:{" "}
-                {new Date(data.mySubmission.submittedAt).toLocaleString(
-                  "vi-VN",
-                )}
-              </p>
-            )}
-
-            {/* Nút hủy nộp */}
-            <button
-              className="btn-unsubmit"
-              onClick={handleUnsubmit}
-              disabled={unsubmitting}
-            >
-              {unsubmitting ? (
-                <Loader2 size={14} className="spin" />
-              ) : (
-                <RefreshCcw size={14} />
+                  <ExternalLink size={14} />
+                </a>
               )}
-              {unsubmitting ? "Đang hủy..." : "Hủy nộp bài"}
+
+              {!submission?.fileUrl && submission?.content && (
+                <p className="submitted-content">{submission.content}</p>
+              )}
+
+              {submission?.submittedAt && (
+                <p className="submission-time">
+                  Thời gian nộp: {formatDate(submission.submittedAt, true)}
+                </p>
+              )}
+            </div>
+
+            <div className="grade-section">
+              <span className="section-label">Kết quả chấm điểm</span>
+
+              {submission?.score != null ? (
+                <div className="grade-display">
+                  <strong>{submission.score}</strong>
+
+                  <span>/ {data.maxScore} điểm</span>
+                </div>
+              ) : (
+                <p className="grade-pending">Chưa được chấm điểm</p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="assignment-button secondary-button full-width"
+              onClick={handleUnsubmit}
+              disabled={unsubmitting || !submission?.id}
+            >
+              {unsubmitting ? "Đang hủy nộp..." : "Hủy nộp bài"}
             </button>
           </div>
         ) : (
-          //  Chưa nộp bài
-          <div className="empty-view">
+          <div className="submission-form">
+            <p className="submission-description">
+              Đính kèm bài làm của bạn và gửi cho giáo viên.
+            </p>
+
+            {isExpired && (
+              <div className="deadline-warning">
+                <Clock size={15} />
+
+                <span>Bài tập đã quá hạn nộp.</span>
+              </div>
+            )}
+
             <input
               ref={fileRef}
               type="file"
-              style={{ display: "none" }}
+              hidden
+              disabled={uploading}
               onChange={handleFileChange}
             />
 
             {selectedFile ? (
-              <div className="selected-file-row">
-                <FileText size={16} />
-                <span className="sf-name">{selectedFile.name}</span>
-                <span className="sf-size">
-                  ({formatFileSize(selectedFile.size)})
-                </span>
+              <div className="selected-file">
+                <FileText size={21} strokeWidth={1.6} />
+
+                <div className="selected-file-information">
+                  <span>{selectedFile.name}</span>
+
+                  <small>{formatFileSize(selectedFile.size)}</small>
+                </div>
+
                 <button
-                  className="btn-remove-file"
-                  onClick={() => {
-                    setSelectedFile(null);
-                    setErrorMsg(null);
-                  }}
+                  type="button"
+                  className="remove-file-button"
+                  aria-label="Xóa tệp đã chọn"
+                  disabled={uploading}
+                  onClick={removeFile}
                 >
-                  <X size={14} />
+                  <X size={16} />
                 </button>
               </div>
             ) : (
               <button
-                className="btn-add-work"
-                onClick={() => fileRef.current && fileRef.current.click()}
+                type="button"
+                className="file-picker"
+                onClick={() => fileRef.current?.click()}
+                disabled={uploading}
               >
-                <UploadCloud size={18} /> Thêm hoặc tạo
+                <Upload size={21} strokeWidth={1.6} />
+
+                <span>Chọn tệp bài làm</span>
+
+                <small>Tối đa 20 MB</small>
               </button>
             )}
 
             <button
-              className="btn-mark-done"
-              disabled={!selectedFile || uploading}
+              type="button"
+              className="assignment-button primary-button full-width"
               onClick={handleSubmit}
+              disabled={!selectedFile || uploading}
             >
-              {uploading ? (
-                <>
-                  <Loader2 size={14} className="spin" /> Đang nộp...
-                </>
-              ) : (
-                "Nộp bài"
-              )}
+              {uploading ? "Đang nộp bài..." : "Nộp bài"}
             </button>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
-};
+}
 
-//  Teacher Sidebar
-const TeacherSidebar = ({ data, assignmentId, navigate }) => {
+function TeacherSidebar({ data, assignmentId }) {
   const totalStudents = data.totalStudents || 0;
   const submittedCount = data.submissionCount || 0;
+
   const missingCount = Math.max(0, totalStudents - submittedCount);
+
   const percent =
-    totalStudents > 0 ? Math.round((submittedCount / totalStudents) * 100) : 0;
+    totalStudents > 0
+      ? Math.min(100, Math.round((submittedCount / totalStudents) * 100))
+      : 0;
 
   return (
-    <div className="sidebar-card stats-card">
-      <h2 className="stats-title">Tổng quan</h2>
-      <div className="stats-row">
-        <div
-          className="stat-item clickable"
-          onClick={() => navigate(`/assignment/${assignmentId}/submissions`)}
-        >
-          <span className="count submitted-count">{submittedCount}</span>
-          <span className="label">Đã nộp</span>
-        </div>
-        <div className="stat-divider" />
-        <div className="stat-item">
-          <span className="count missing-count">{missingCount}</span>
-          <span className="label">Chưa nộp</span>
-        </div>
+    <section className="assignment-panel teacher-panel">
+      <div className="assignment-panel-header">
+        <h2>Tình trạng nộp bài</h2>
       </div>
-      <div className="progress-bar-wrap">
-        <div className="progress-bar-fill" style={{ width: percent + "%" }} />
-      </div>
-      <button
-        className="btn-view-all"
-        onClick={() => navigate(`/assignment/${assignmentId}/submissions`)}
-      >
-        <Users size={15} /> Xem bài nộp <ExternalLink size={13} />
-      </button>
-    </div>
-  );
-};
 
-// main
-const AssignmentDetail = () => {
+      <div className="assignment-panel-body">
+        <div className="submission-total">
+          <Users size={17} strokeWidth={1.7} />
+
+          <span>Tổng số học sinh</span>
+
+          <strong>{totalStudents}</strong>
+        </div>
+
+        <div className="submission-statistics">
+          <Link
+            to={`/assignment/${assignmentId}/submissions`}
+            className="statistic-item"
+          >
+            <strong className="statistic-submitted">{submittedCount}</strong>
+
+            <span>Đã nộp bài</span>
+          </Link>
+
+          <div className="statistic-item">
+            <strong>{missingCount}</strong>
+
+            <span>Chưa nộp bài</span>
+          </div>
+        </div>
+
+        <div className="submission-progress">
+          <div className="progress-heading">
+            <span>Tiến độ nộp bài</span>
+            <strong>{percent}%</strong>
+          </div>
+
+          <progress value={percent} max={100}>
+            {percent}%
+          </progress>
+        </div>
+
+        <Link
+          to={`/assignment/${assignmentId}/submissions`}
+          className="assignment-button primary-button full-width"
+        >
+          Xem danh sách bài nộp
+          <ArrowRight size={15} />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function AssignmentInformation({ data }) {
+  return (
+    <section className="assignment-panel information-panel">
+      <div className="assignment-panel-header">
+        <h2>Thông tin bài tập</h2>
+      </div>
+
+      <div className="assignment-panel-body">
+        <dl className="assignment-information-list">
+          <div>
+            <dt>Lớp học</dt>
+            <dd>{data.classroomName || "Lớp học"}</dd>
+          </div>
+
+          <div>
+            <dt>Giáo viên</dt>
+            <dd>{data.teacherName || "Chưa xác định"}</dd>
+          </div>
+
+          <div>
+            <dt>Ngày giao bài</dt>
+            <dd>{formatDate(data.createdAt)}</dd>
+          </div>
+
+          <div>
+            <dt>Hạn nộp</dt>
+
+            <dd>
+              {data.dueDate ? formatDate(data.dueDate, true) : "Không giới hạn"}
+            </dd>
+          </div>
+
+          <div>
+            <dt>Điểm tối đa</dt>
+            <dd>{data.maxScore} điểm</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+export default function AssignmentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+
   const { user, token } = useContext(AuthContext);
-  const isTeacher = user?.role?.toLowerCase() === "teacher";
+
+  const authToken = token || localStorage.getItem("token");
+
+  const isTeacher = (user?.role || user?.Role)?.toLowerCase() === "teacher";
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [privateComment, setPrivateComment] = useState("");
+  const [error, setError] = useState("");
 
-  // GET /api/assignment/{id}/detail
-  const fetchDetail = async () => {
+  const requestRef = useRef(0);
+
+  const fetchDetail = useCallback(async () => {
+    const requestId = ++requestRef.current;
+
     setLoading(true);
+    setError("");
+
+    if (!authToken) {
+      setData(null);
+      setError("Vui lòng đăng nhập để xem bài tập.");
+      setLoading(false);
+      return;
+    }
+
     try {
-      const res = await safeFetch(
+      const response = await safeFetch(
         `${API_BASE_URL}/api/assignment/${id}/detail`,
         {
           headers: {
-            Authorization: "Bearer " + token,
-            "Content-Type": "application/json",
+            Authorization: `Bearer ${authToken}`,
           },
         },
       );
 
-      if (res.ok) {
-        if (!res.data) {
-          setError("Máy chủ trả về dữ liệu rỗng.");
-          return;
+      if (requestId !== requestRef.current) return;
+
+      if (!response.ok || !response.data) {
+        setData(null);
+
+        if (response.status === 403) {
+          setError("Bạn không có quyền xem bài tập này.");
+        } else if (response.status === 404) {
+          setError("Không tìm thấy bài tập.");
+        } else {
+          setError("Không thể tải thông tin bài tập.");
         }
-        setData(res.data);
-      } else {
-        setError("Không thể tải thông tin bài tập.");
+
+        return;
       }
-    } catch (err) {
-      console.error("fetchDetail error:", err);
-      setError("Lỗi kết nối đến máy chủ.");
+
+      setData(response.data);
+    } catch {
+      if (requestId !== requestRef.current) return;
+
+      setData(null);
+      setError("Không thể kết nối đến máy chủ.");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [id, authToken]);
 
   useEffect(() => {
-    if (token) fetchDetail();
-  }, [id, token]);
+    fetchDetail();
 
-  // POST /api/assignment/{id}/comment
-  const handleSendComment = async () => {
-    if (!privateComment.trim()) return;
-    try {
-      await safeFetch(`${API_BASE_URL}/api/assignment/${id}/comment`, {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + token,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ content: privateComment }),
-      });
-      setPrivateComment("");
-    } catch (e) {
-      console.error(e);
-    }
-  };
+    return () => {
+      requestRef.current += 1;
+    };
+  }, [fetchDetail]);
 
-  if (loading)
+  if (loading) {
     return (
-      <div className="gc-loading">
-        <Loader2 className="spin" />
+      <div className="assignment-detail-page">
+        <div className="assignment-page-state" role="status">
+          Đang tải thông tin bài tập...
+        </div>
       </div>
     );
+  }
 
-  if (error || !data)
+  if (error || !data) {
     return (
-      <div className="gc-error">
-        <AlertCircle />
-        <p>{error || "Dữ liệu không tồn tại"}</p>
-        <button onClick={() => navigate(-1)}>Quay lại</button>
-      </div>
-    );
+      <div className="assignment-detail-page">
+        <div className="assignment-page-state">
+          <AlertCircle size={28} strokeWidth={1.5} />
 
-  return (
-    <div
-      className={`gc-assignment-page ${isTeacher ? "role-teacher" : "role-student"}`}
-    >
-      {/* Nav */}
-      <nav className="gc-assign-nav">
-        <div className="nav-left">
-          <button className="btn-icon" onClick={() => navigate(-1)}>
-            <ChevronLeft size={24} />
-          </button>
-          <div className="nav-titles">
-            <span className="class-name">{data.classroomName}</span>
-            <span className="assign-title">{data.title}</span>
+          <h2>Không thể hiển thị bài tập</h2>
+
+          <p>{error || "Bài tập không tồn tại."}</p>
+
+          <div className="state-actions">
+            <button
+              type="button"
+              className="assignment-button secondary-button"
+              onClick={() => navigate(-1)}
+            >
+              Quay lại
+            </button>
+
+            <button
+              type="button"
+              className="assignment-button primary-button"
+              onClick={fetchDetail}
+            >
+              Thử lại
+            </button>
           </div>
         </div>
-      </nav>
+      </div>
+    );
+  }
 
-      <main className="gc-assign-container">
-        <div className="gc-assign-content-grid">
-          {/* Main content */}
-          <section className="gc-assign-main">
-            <header className="main-header">
-              <div className="header-icon">
-                <FileText size={32} />
+  const files = Array.isArray(data.files)
+    ? data.files.filter((file) => file.fileUrl)
+    : [];
+
+  return (
+    <div className="assignment-detail-page">
+      <div className="assignment-page-header">
+        {data.classroomId ? (
+          <Link to={`/class/${data.classroomId}`} className="assignment-back">
+            <ArrowLeft size={15} />
+            Quay lại lớp học
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="assignment-back"
+            onClick={() => navigate(-1)}
+          >
+            <ArrowLeft size={15} />
+            Quay lại
+          </button>
+        )}
+
+        <div className="assignment-breadcrumb">
+          <span>{data.classroomName || "Lớp học"}</span>
+          <span>/</span>
+          <span>Bài tập</span>
+        </div>
+
+        <h1>Chi tiết bài tập</h1>
+
+        <p>
+          {isTeacher
+            ? "Quản lý nội dung và theo dõi tình trạng nộp bài."
+            : "Xem yêu cầu bài tập và gửi bài làm cho giáo viên."}
+        </p>
+      </div>
+
+      <div className="assignment-detail-layout">
+        <main className="assignment-main">
+          <article className="assignment-panel assignment-content">
+            <header className="assignment-heading">
+              <div className="assignment-heading-icon">
+                <FileText size={27} strokeWidth={1.5} />
               </div>
-              <div className="header-text">
-                <h1>{data.title}</h1>
-                <div className="sub-info">
+
+              <div className="assignment-heading-text">
+                <h2>{data.title}</h2>
+
+                <div className="assignment-meta">
                   <span>{data.teacherName}</span>
-                  <span className="dot">•</span>
-                  <span>
-                    Đã đăng:{" "}
-                    {new Date(data.createdAt).toLocaleDateString("vi-VN")}
-                  </span>
-                </div>
-                <div className="score-due-row">
-                  <span className="points">{data.maxScore} điểm</span>
-                  <span className="due-date">
-                    Hạn chót: {new Date(data.dueDate).toLocaleString("vi-VN")}
-                  </span>
+
+                  <span className="meta-divider">·</span>
+
+                  <span>Ngày đăng: {formatDate(data.createdAt)}</span>
                 </div>
               </div>
             </header>
 
-            <div className="main-divider" />
+            <div className="assignment-summary">
+              <div>
+                <span>Điểm tối đa</span>
+                <strong>{data.maxScore} điểm</strong>
+              </div>
 
-            <div className="instructions-section">
-              <p className="desc-text">
-                {data.description || "Không có hướng dẫn chi tiết."}
-              </p>
+              <div>
+                <span>Hạn nộp bài</span>
+
+                <strong>
+                  {data.dueDate
+                    ? formatDate(data.dueDate, true)
+                    : "Không giới hạn"}
+                </strong>
+              </div>
             </div>
 
-            {/* File đính kèm của giáo viên */}
-            {data.files && data.files.length > 0 && (
-              <div className="attachments-section">
-                <div className="attachment-grid">
-                  {data.files.map((file) => (
-                    <a
-                      key={file.id}
-                      href={
-                        file.fileUrl.startsWith("http")
-                          ? file.fileUrl
-                          : `${API_BASE_URL}${file.fileUrl}`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="file-card"
-                    >
-                      <div className="file-thumb">
-                        <Paperclip size={24} />
-                      </div>
-                      <div className="file-info">
-                        <span className="file-name">{file.fileName}</span>
-                        <span className="file-type">
-                          {formatFileSize(file.fileSize)}
-                        </span>
-                      </div>
-                    </a>
+            <section className="assignment-instructions">
+              <h3>Yêu cầu bài tập</h3>
+
+              <p>
+                {data.description ||
+                  "Giáo viên chưa cung cấp hướng dẫn chi tiết."}
+              </p>
+            </section>
+
+            <section className="assignment-attachments">
+              <div className="attachments-heading">
+                <Paperclip size={17} strokeWidth={1.7} />
+
+                <h3>Tài liệu đính kèm</h3>
+
+                <span>{files.length}</span>
+              </div>
+
+              {files.length > 0 ? (
+                <div className="attachment-list">
+                  {files.map((file) => (
+                    <AttachmentItem key={file.id} file={file} />
                   ))}
                 </div>
-              </div>
-            )}
-          </section>
+              ) : (
+                <p className="no-attachments">Không có tài liệu đính kèm.</p>
+              )}
+            </section>
+          </article>
+        </main>
 
-          {/* Sidebar */}
-          <aside className="gc-assign-sidebar">
-            {isTeacher ? (
-              <TeacherSidebar
-                data={data}
-                assignmentId={id}
-                navigate={navigate}
-              />
-            ) : (
-              <StudentSidebar
-                data={data}
-                assignmentId={id}
-                token={token}
-                onRefresh={fetchDetail}
-              />
-            )}
-          </aside>
-        </div>
-      </main>
+        <aside className="assignment-sidebar">
+          {isTeacher ? (
+            <TeacherSidebar data={data} assignmentId={id} />
+          ) : (
+            <StudentSidebar
+              key={id}
+              data={data}
+              assignmentId={id}
+              token={authToken}
+              onRefresh={fetchDetail}
+            />
+          )}
+
+          <AssignmentInformation data={data} />
+        </aside>
+      </div>
     </div>
   );
-};
-
-export default AssignmentDetail;
+}

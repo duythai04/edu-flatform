@@ -1,17 +1,34 @@
 import { useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, AlertCircle } from "lucide-react";
+
 import { API_BASE_URL } from "../../../config/api";
 import { safeFetch } from "../../../config/fetchHelper";
 
-const RegisterForm = ({ role, onBack, onSwitchToLogin }) => {
+export default function RegisterForm({
+  role,
+  onBack,
+  onSwitchToLogin,
+  onRegisterSuccess,
+}) {
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
     password: "",
+    confirmPassword: "",
   });
 
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -30,7 +47,17 @@ const RegisterForm = ({ role, onBack, onSwitchToLogin }) => {
     }
 
     if (!["Teacher", "Student"].includes(role)) {
-      setError("Vai trò không hợp lệ.");
+      setError("Vai trò tài khoản không hợp lệ.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setError("Mật khẩu phải có ít nhất 8 ký tự.");
+      return;
+    }
+
+    if (password !== formData.confirmPassword) {
+      setError("Mật khẩu xác nhận không khớp.");
       return;
     }
 
@@ -51,8 +78,7 @@ const RegisterForm = ({ role, onBack, onSwitchToLogin }) => {
       });
 
       if (response.ok) {
-        alert("Đăng ký thành công! Mời bạn đăng nhập.");
-        onSwitchToLogin();
+        onRegisterSuccess();
         return;
       }
 
@@ -76,7 +102,7 @@ const RegisterForm = ({ role, onBack, onSwitchToLogin }) => {
       setError(
         response.data?.message ||
           response.data?.title ||
-          "Đăng ký thất bại, vui lòng thử lại.",
+          "Đăng ký thất bại. Vui lòng thử lại.",
       );
     } catch {
       setError("Đã xảy ra lỗi. Vui lòng thử lại.");
@@ -86,100 +112,142 @@ const RegisterForm = ({ role, onBack, onSwitchToLogin }) => {
   };
 
   return (
-    <div className="auth-form">
-      <button type="button" className="back-btn" onClick={onBack}>
-        <ArrowLeft size={18} />
+    <div className="auth-form register-form">
+      <button
+        type="button"
+        className="auth-back-link"
+        onClick={onBack}
+        disabled={loading}
+      >
+        <ArrowLeft size={15} strokeWidth={1.7} />
+        Quay lại chọn vai trò
       </button>
 
-      <h2>Đăng ký tài khoản</h2>
+      <div className="auth-form-heading">
+        <span className="auth-form-caption">ĐĂNG KÝ NGƯỜI DÙNG</span>
 
-      <p>
-        Vai trò:{" "}
+        <h2>Tạo tài khoản</h2>
+
+        <p>Điền thông tin để đăng ký sử dụng EduClass.</p>
+      </div>
+
+      <div className="auth-role-info">
+        <span>Vai trò đăng ký</span>
+
         <strong>{role === "Teacher" ? "Giáo viên" : "Học sinh"}</strong>
-      </p>
+      </div>
 
       {error && (
-        <div
-          className="error-message"
-          role="alert"
-          style={{
-            color: "red",
-            textAlign: "center",
-            marginBottom: "10px",
-          }}
-        >
-          {error}
+        <div className="auth-message error" role="alert">
+          <AlertCircle size={17} />
+          <span>{error}</span>
         </div>
       )}
 
       <form onSubmit={handleSubmit}>
         <div className="input-group">
-          <label htmlFor="fullName">Họ và tên</label>
+          <label htmlFor="register-name">
+            Họ và tên <span className="required">*</span>
+          </label>
 
           <input
-            id="fullName"
+            id="register-name"
+            name="fullName"
             type="text"
-            required
             autoComplete="name"
-            placeholder="Nhập tên"
+            placeholder="Nhập họ và tên"
             value={formData.fullName}
-            onChange={(e) =>
-              setFormData({
-                ...formData,
-                fullName: e.target.value,
-              })
-            }
+            onChange={handleChange}
+            disabled={loading}
+            required
           />
         </div>
 
         <div className="input-group">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="register-email">
+            Địa chỉ email <span className="required">*</span>
+          </label>
 
           <input
-            id="email"
+            id="register-email"
+            name="email"
             type="email"
-            required
             autoComplete="email"
-            placeholder="email@gmail.com"
+            placeholder="Nhập địa chỉ email"
             value={formData.email}
-            onChange={(e) =>
-              setFormData({
-                ...formData,
-                email: e.target.value,
-              })
-            }
+            onChange={handleChange}
+            disabled={loading}
+            required
           />
         </div>
 
         <div className="input-group">
-          <label htmlFor="password">Mật khẩu</label>
+          <label htmlFor="register-password">
+            Mật khẩu <span className="required">*</span>
+          </label>
+
+          <div className="password-field">
+            <input
+              id="register-password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Nhập mật khẩu"
+              value={formData.password}
+              onChange={handleChange}
+              disabled={loading}
+              minLength={8}
+              required
+            />
+
+            <button
+              type="button"
+              className="password-toggle"
+              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              onClick={() => setShowPassword((prev) => !prev)}
+            >
+              {showPassword ? (
+                <EyeOff size={17} strokeWidth={1.7} />
+              ) : (
+                <Eye size={17} strokeWidth={1.7} />
+              )}
+            </button>
+          </div>
+
+          <small>Mật khẩu có ít nhất 8 ký tự.</small>
+        </div>
+
+        <div className="input-group">
+          <label htmlFor="register-confirm-password">
+            Xác nhận mật khẩu
+            <span className="required"> *</span>
+          </label>
 
           <input
-            id="password"
-            type="password"
-            required
+            id="register-confirm-password"
+            name="confirmPassword"
+            type={showPassword ? "text" : "password"}
             autoComplete="new-password"
-            placeholder="••••••••"
-            value={formData.password}
-            onChange={(e) =>
-              setFormData({
-                ...formData,
-                password: e.target.value,
-              })
-            }
+            placeholder="Nhập lại mật khẩu"
+            value={formData.confirmPassword}
+            onChange={handleChange}
+            disabled={loading}
+            required
           />
         </div>
 
         <button type="submit" className="btn-main" disabled={loading}>
-          {loading ? <Loader2 className="spinner" size={18} /> : "Đăng ký ngay"}
+          {loading ? "Đang đăng ký..." : "Tạo tài khoản"}
         </button>
       </form>
 
       <div className="auth-footer">
-        Đã có tài khoản? <span onClick={onSwitchToLogin}>Đăng nhập</span>
+        <span>Đã có tài khoản?</span>
+
+        <button type="button" onClick={onSwitchToLogin} disabled={loading}>
+          Đăng nhập
+        </button>
       </div>
     </div>
   );
-};
-
-export default RegisterForm;
+}

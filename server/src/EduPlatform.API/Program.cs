@@ -70,10 +70,32 @@ builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<IStorageService, SupabaseStorageService>();
 
 
-var supabaseUrl = builder.Configuration["Supabase:Url"];
-var supabaseKey = builder.Configuration["Supabase:ServiceKey"];
-var supabase = new Supabase.Client(supabaseUrl, supabaseKey);
+var supabaseUrl = builder.Configuration["Supabase:Url"]?.Trim();
+var supabaseKey = builder.Configuration["Supabase:ServiceKey"]?.Trim();
+
+if (!Uri.TryCreate(supabaseUrl, UriKind.Absolute, out var supabaseUri)
+    || supabaseUri.Scheme != Uri.UriSchemeHttps
+    || string.IsNullOrWhiteSpace(supabaseUri.Host))
+{
+    throw new InvalidOperationException(
+        "Supabase:Url is missing or invalid."
+    );
+}
+
+if (string.IsNullOrWhiteSpace(supabaseKey))
+{
+    throw new InvalidOperationException(
+        "Supabase:ServiceKey is missing."
+    );
+}
+
+var supabase = new Supabase.Client(
+    supabaseUrl!.TrimEnd('/'),
+    supabaseKey
+);
+
 await supabase.InitializeAsync();
+
 builder.Services.AddSingleton(supabase);
 
 builder.Services.AddEndpointsApiExplorer();

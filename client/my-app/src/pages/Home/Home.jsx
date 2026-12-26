@@ -1,479 +1,527 @@
-import React, { useContext, useState, useEffect } from "react";
+import { useContext, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Plus,
-  Users,
-  Clock,
-  ClipboardList,
-  UserCheck,
-  GraduationCap,
   LogIn,
-  Calendar,
-  ArrowRight,
   BookOpen,
   Bell,
-  AlertCircle,
+  Clock,
+  Calendar,
+  ArrowRight,
   FileText,
   Megaphone,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+
 import { AuthContext } from "../../contexts/AuthContext";
-import "./Home.scss";
 import { API_BASE_URL } from "../../config/api";
 import { safeFetch } from "../../config/fetchHelper";
 
-function timeAgo(dateStr) {
-  if (!dateStr) return "";
+import "./Home.scss";
 
-  const normalized = dateStr.endsWith("Z") ? dateStr : dateStr + "Z";
+function parseDate(value) {
+  if (!value) return null;
+
+  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+    ? value
+    : `${value}Z`;
+
   const date = new Date(normalized);
-  const seconds = Math.floor((Date.now() - date) / 1000);
 
-  if (seconds < 5) return "Vừa xong";
-  if (seconds < 60) return `${seconds} giây trước`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} phút trước`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} giờ trước`;
-  if (seconds < 86400 * 2)
-    return (
-      "Hôm qua, " +
-      date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-    );
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatDate(value) {
+  const date = parseDate(value);
+
+  if (!date) return "";
 
   return date.toLocaleDateString("vi-VN", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
   });
 }
 
-function formatDeadline(dateStr) {
-  const date = new Date(dateStr);
-  const hours = (date - new Date()) / 3600000;
-  if (hours < 0) return "Đã hết hạn";
-  if (hours < 1) return "Hết hạn trong ít phút";
-  if (hours < 24)
-    return `Hết hạn lúc ${date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} hôm nay`;
-  if (hours < 48)
-    return `Hết hạn lúc ${date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} ngày mai`;
-  return `Hết hạn ${date.toLocaleDateString("vi-VN")}`;
+function timeAgo(value) {
+  const date = parseDate(value);
+
+  if (!date) return "";
+
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+
+  if (minutes < 1) return "Vừa xong";
+  if (minutes < 60) return `${minutes} phút trước`;
+
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) return `${hours} giờ trước`;
+
+  return formatDate(value);
 }
 
-function deadlineUrgency(dateStr) {
-  const hours = (new Date(dateStr) - new Date()) / 3600000;
+function formatDeadline(value) {
+  const date = parseDate(value);
+
+  if (!date) return "Chưa có thời hạn";
+
+  return date.toLocaleString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function getDeadlineStatus(value) {
+  const date = parseDate(value);
+
+  if (!date) return "";
+
+  const hours = (date.getTime() - Date.now()) / 3600000;
+
   if (hours < 0) return "expired";
   if (hours < 24) return "urgent";
   if (hours < 72) return "soon";
+
   return "normal";
 }
 
-const Home = () => {
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour >= 1 && hour < 12) return "Chào buổi sáng";
-    if (hour >= 12 && hour < 18) return "Chào buổi chiều";
-    return "Chào buổi tối";
-  };
+function getGreeting() {
+  const hour = new Date().getHours();
 
+  if (hour < 12) return "Chào buổi sáng";
+  if (hour < 18) return "Chào buổi chiều";
+
+  return "Chào buổi tối";
+}
+
+function ClassroomCard({ classroom }) {
+  const isTeacher = classroom.role?.toLowerCase() === "teacher";
+
+  return (
+    <article className="classroom-card">
+      <div className="classroom-header">
+        <div className="classroom-icon">
+          <BookOpen size={22} strokeWidth={1.6} />
+        </div>
+
+        <span className="classroom-role">
+          {isTeacher ? "Giáo viên" : "Học sinh"}
+        </span>
+      </div>
+
+      <div className="classroom-body">
+        <Link to={`/class/${classroom.id}`} className="classroom-name">
+          {classroom.name}
+        </Link>
+
+        <p className="classroom-code">Mã lớp: {classroom.classCode || "—"}</p>
+
+        <p className="classroom-description">
+          {classroom.description || "Chưa có mô tả lớp học."}
+        </p>
+      </div>
+
+      <div className="classroom-footer">
+        <Link to={`/class/${classroom.id}`} className="classroom-link">
+          Vào lớp học
+          <ArrowRight size={15} strokeWidth={1.7} />
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+function ActivityItem({ item }) {
+  const Icon = item.type === "assignment" ? FileText : Megaphone;
+
+  return (
+    <div className="activity-item">
+      <div className="activity-icon">
+        <Icon size={17} strokeWidth={1.7} />
+      </div>
+
+      <div className="activity-content">
+        <p className="activity-class">{item.className}</p>
+
+        <h4>
+          {item.type === "assignment" && "Bài tập: "}
+          {item.title}
+        </h4>
+
+        {item.preview && <p className="activity-preview">{item.preview}</p>}
+
+        {item.type === "assignment" && item.dueDate && (
+          <p className="activity-deadline">
+            Hạn nộp: {formatDeadline(item.dueDate)}
+          </p>
+        )}
+
+        <span className="activity-time">{timeAgo(item.createdAt)}</span>
+      </div>
+    </div>
+  );
+}
+
+function DeadlineItem({ assignment }) {
+  const status = getDeadlineStatus(assignment.dueDate);
+
+  return (
+    <div className={`deadline-item ${status}`}>
+      <div className="deadline-icon">
+        <Calendar size={19} strokeWidth={1.7} />
+      </div>
+
+      <div className="deadline-content">
+        <h4>{assignment.title}</h4>
+
+        <p>{assignment.className}</p>
+
+        <span className="deadline-date">
+          {formatDeadline(assignment.dueDate)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export default function Home() {
   const { user } = useContext(AuthContext);
+
   const [myClasses, setMyClasses] = useState([]);
   const [feedItems, setFeedItems] = useState([]);
   const [deadlines, setDeadlines] = useState([]);
 
   const [loading, setLoading] = useState(true);
-  const [loadingFeed, setLoadingFeed] = useState(false);
-  const [loadingDead, setLoadingDead] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+  const [loadingActivity, setLoadingActivity] = useState(true);
+  const [error, setError] = useState("");
+  const [activityError, setActivityError] = useState(false);
 
-  const isGlobalTeacher = user?.role?.toLowerCase() === "teacher";
+  const token = localStorage.getItem("token");
+
   const userName =
     user?.fullName || localStorage.getItem("user_name") || "Người dùng";
-  const token = localStorage.getItem("token");
-  const headers = { Authorization: `Bearer ${token}` };
 
-  // 1. Tải danh sách lớp
+  const isTeacher = (user?.role || user?.Role)?.toLowerCase() === "teacher";
+
   useEffect(() => {
-    const fetchClasses = async () => {
+    let active = true;
+
+    const fetchDashboard = async () => {
       try {
-        const { ok, data } = await safeFetch(
-          `${API_BASE_URL}/api/classroom/my`,
-          {
-            headers,
-          },
-        );
-        setMyClasses(ok && Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error(err);
-      } finally {
+        if (!token) {
+          if (active) {
+            setMyClasses([]);
+            setFeedItems([]);
+            setDeadlines([]);
+            setError("");
+            setActivityError(false);
+          }
+          return;
+        }
+
+        setLoading(true);
+        setLoadingActivity(true);
+        setError("");
+        setActivityError(false);
+
+        const headers = {
+          Authorization: `Bearer ${token}`,
+        };
+
+        const response = await safeFetch(`${API_BASE_URL}/api/classroom/my`, {
+          headers,
+        });
+
+        if (!active) return;
+
+        if (!response.ok) {
+          setError("Không thể tải danh sách lớp học.");
+          setMyClasses([]);
+          setFeedItems([]);
+          setDeadlines([]);
+          return;
+        }
+
+        const classes = Array.isArray(response.data) ? response.data : [];
+
+        setMyClasses(classes);
         setLoading(false);
-      }
-    };
-    fetchClasses();
-  }, []);
 
-  // Khi có lớp → tải feed (announcement + assignment) + deadline
-  useEffect(() => {
-    if (!myClasses.length) return;
-
-    const classIds = myClasses.map((c) => c.id).filter(Boolean);
-
-    // Feed: gộp Announcement + Assignment
-    const fetchFeed = async () => {
-      setLoadingFeed(true);
-      try {
-        const [annResults, asgResults] = await Promise.all([
-          Promise.all(
-            classIds.map((id) =>
-              safeFetch(`${API_BASE_URL}/api/announcement/class/${id}`, {
-                headers,
-              })
-                .then(({ ok, data }) =>
-                  (ok && Array.isArray(data) ? data : []).map((item) => ({
-                    id: item.id,
-                    type: "announcement",
-                    className:
-                      myClasses.find((c) => c.id === id)?.name || "Lớp học",
-                    title: item.title,
-                    preview: item.content,
-                    createdAt: item.createdAt,
-                  })),
-                )
-                .catch(() => []),
-            ),
-          ),
-          Promise.all(
-            classIds.map((id) =>
-              safeFetch(`${API_BASE_URL}/api/assignment/class/${id}/upcoming`, {
-                headers,
-              })
-                .then(({ ok, data }) =>
-                  (ok && Array.isArray(data) ? data : []).map((item) => ({
-                    id: item.id,
-                    type: "assignment",
-                    className:
-                      myClasses.find((c) => c.id === id)?.name || "Lớp học",
-                    title: item.title,
-                    preview: item.description,
-                    dueDate: item.dueDate,
-                    createdAt: item.createdAt,
-                  })),
-                )
-                .catch(() => []),
-            ),
-          ),
-        ]);
-
-        // Gộp 2 mảng, sắp xếp mới nhất lên đầu
-        const merged = [...annResults.flat(), ...asgResults.flat()].sort(
-          (a, b) => {
-            const dateA = new Date(
-              a.createdAt.endsWith("Z") ? a.createdAt : a.createdAt + "Z",
-            );
-            const dateB = new Date(
-              b.createdAt.endsWith("Z") ? b.createdAt : b.createdAt + "Z",
-            );
-            return dateB - dateA;
-          },
-        );
-
-        setFeedItems(merged);
-      } finally {
-        setLoadingFeed(false);
-      }
-    };
-
-    // Deadline
-    const fetchDeadlines = async () => {
-      setLoadingDead(true);
-      try {
         const results = await Promise.all(
-          classIds.map((id) =>
-            safeFetch(`${API_BASE_URL}/api/assignment/class/${id}/upcoming`, {
-              headers,
-            })
-              .then(({ ok, data }) =>
-                (ok && Array.isArray(data) ? data : []).map((item) => ({
-                  ...item,
-                  className:
-                    myClasses.find((c) => c.id === id)?.name || "Lớp học",
-                })),
-              )
-              .catch(() => []),
-          ),
+          classes
+            .filter((cls) => cls.id)
+            .map(async (cls) => {
+              const [announcements, assignments] = await Promise.all([
+                safeFetch(`${API_BASE_URL}/api/announcement/class/${cls.id}`, {
+                  headers,
+                }),
+                safeFetch(
+                  `${API_BASE_URL}/api/assignment/class/${cls.id}/upcoming`,
+                  { headers },
+                ),
+              ]);
+
+              return {
+                classroom: cls,
+                announcements,
+                assignments,
+              };
+            }),
         );
-        const upcoming = results
-          .flat()
-          .filter((a) => a.dueDate && new Date(a.dueDate) > new Date())
-          .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
+
+        if (!active) return;
+
+        const activities = [];
+        const upcomingAssignments = [];
+
+        let hasActivityError = false;
+
+        results.forEach((result) => {
+          const { classroom, announcements, assignments } = result;
+
+          if (!announcements.ok || !assignments.ok) {
+            hasActivityError = true;
+          }
+
+          if (announcements.ok && Array.isArray(announcements.data)) {
+            announcements.data.forEach((item) => {
+              activities.push({
+                id: item.id,
+                type: "announcement",
+                classId: classroom.id,
+                className: classroom.name,
+                title: item.title,
+                preview: item.content,
+                createdAt: item.createdAt,
+              });
+            });
+          }
+
+          if (assignments.ok && Array.isArray(assignments.data)) {
+            assignments.data.forEach((item) => {
+              activities.push({
+                id: item.id,
+                type: "assignment",
+                classId: classroom.id,
+                className: classroom.name,
+                title: item.title,
+                preview: item.description,
+                createdAt: item.createdAt,
+                dueDate: item.dueDate,
+              });
+
+              upcomingAssignments.push({
+                ...item,
+                classId: classroom.id,
+                className: classroom.name,
+              });
+            });
+          }
+        });
+
+        activities.sort(
+          (a, b) =>
+            (parseDate(b.createdAt)?.getTime() || 0) -
+            (parseDate(a.createdAt)?.getTime() || 0),
+        );
+
+        const upcoming = upcomingAssignments
+          .filter(
+            (item) => (parseDate(item.dueDate)?.getTime() || 0) > Date.now(),
+          )
+          .sort((a, b) => parseDate(a.dueDate) - parseDate(b.dueDate))
           .slice(0, 5);
+
+        setFeedItems(activities);
         setDeadlines(upcoming);
+        setActivityError(hasActivityError);
+      } catch (error) {
+        console.error("home:", error);
+
+        if (active) {
+          setError("Đã xảy ra lỗi khi tải dữ liệu.");
+        }
       } finally {
-        setLoadingDead(false);
+        if (active) {
+          setLoading(false);
+          setLoadingActivity(false);
+        }
       }
     };
 
-    fetchFeed();
-    fetchDeadlines();
-  }, [myClasses]);
+    fetchDashboard();
 
-  // Hiển thị 4 item đầu, hoặc tất cả nếu showAll = true (giữ logic file 1)
-  const visibleFeed = showAll ? feedItems : feedItems.slice(0, 4);
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
   return (
-    <div className="modern-home">
-      <main className="main-content">
-        {/* Hero */}
-        <section className="hero-section">
-          <div className="hero-content">
-            <span className="date-badge">
-              {new Date().toLocaleDateString("vi-VN", {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-              })}
-            </span>
-            <h1>
-              {getGreeting()}, {userName}!
-            </h1>
-            <p>
-              {isGlobalTeacher
-                ? "Hệ thống đã sẵn sàng. Bạn có 3 tiết dạy trong hôm nay."
-                : "Tiếp tục hành trình học tập. Bạn có bài tập cần hoàn thành!"}
-            </p>
+    <div className="home-page">
+      <header className="page-header">
+        <div className="page-heading">
+          <h1>Trang chủ</h1>
+
+          <p>
+            {getGreeting()}, {userName}.
+          </p>
+        </div>
+
+        <div className="page-date">
+          <Calendar size={16} strokeWidth={1.7} />
+
+          <span>
+            {new Date().toLocaleDateString("vi-VN", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </span>
+        </div>
+      </header>
+
+      <div className="dashboard-layout">
+        <section className="classrooms-section">
+          <div className="section-heading">
+            <div>
+              <h2>Lớp học của tôi</h2>
+
+              <p>
+                {loading
+                  ? "Đang tải danh sách..."
+                  : error
+                    ? "Danh sách lớp học chưa khả dụng"
+                    : `${myClasses.length} lớp học`}
+              </p>
+            </div>
+
+            <Link
+              to={isTeacher ? "/create-class" : "/join-class"}
+              className="primary-button"
+            >
+              {isTeacher ? (
+                <Plus size={17} strokeWidth={1.8} />
+              ) : (
+                <LogIn size={17} strokeWidth={1.8} />
+              )}
+
+              <span>{isTeacher ? "Tạo lớp học" : "Tham gia lớp"}</span>
+            </Link>
           </div>
-          <div className="hero-actions">
-            {isGlobalTeacher ? (
-              <Link to="/create-class" className="btn-glass">
-                <Plus size={18} /> <span>Tạo lớp học</span>
+
+          {loading ? (
+            <div className="empty-state">
+              <p>Đang tải lớp học...</p>
+            </div>
+          ) : error ? (
+            <div className="empty-state error-state">
+              <p>{error}</p>
+            </div>
+          ) : myClasses.length === 0 ? (
+            <div className="empty-state">
+              <BookOpen size={32} strokeWidth={1.3} />
+
+              <h3>Chưa có lớp học</h3>
+
+              <p>
+                {isTeacher
+                  ? "Tạo lớp học để bắt đầu giảng dạy."
+                  : "Tham gia lớp học bằng mã lớp của giáo viên."}
+              </p>
+
+              <Link
+                to={isTeacher ? "/create-class" : "/join-class"}
+                className="text-link"
+              >
+                {isTeacher ? "Tạo lớp học" : "Tham gia lớp"}
               </Link>
-            ) : (
-              <Link to="/join-class" className="btn-glass">
-                <LogIn size={18} /> <span>Tham gia lớp</span>
-              </Link>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="classrooms-grid">
+              {myClasses.map((classroom) => (
+                <ClassroomCard key={classroom.id} classroom={classroom} />
+              ))}
+            </div>
+          )}
         </section>
 
-        <div className="dashboard-grid">
-          {/* Cột trái - Danh sách lớp */}
-          <div className="left-column">
-            <div className="section-header">
-              <div className="title-group">
-                <BookOpen size={18} className="icon-blue" />
-                <h2>Lớp học của tôi</h2>
-              </div>
-              <span className="count-badge">{myClasses.length} lớp</span>
+        <aside className="dashboard-aside">
+          <section className="dashboard-panel">
+            <div className="panel-header">
+              <h2>
+                <Bell size={17} strokeWidth={1.7} />
+                Thông báo gần đây
+              </h2>
+
+              <Link to="/notifications" className="text-link">
+                Xem tất cả
+              </Link>
             </div>
 
-            <div className="scrollable-grid">
-              {loading ? (
-                <div className="skeleton-loader">Đang tải lớp học...</div>
-              ) : myClasses.length === 0 ? (
-                <div className="empty-card">
-                  <p>Chưa có dữ liệu lớp học.</p>
-                </div>
+            <div className="panel-body">
+              {loadingActivity ? (
+                <p className="panel-empty">Đang tải thông báo...</p>
               ) : (
-                myClasses.map((cls, index) => (
-                  <div key={cls.id || index} className="modern-class-card">
-                    <div
-                      className="card-banner"
-                      style={{
-                        background: cls.color ?? "#4f46e5",
-                      }}
-                    >
-                      <span className="class-code">{cls.classCode}</span>
-                      <div className="role-tag">
-                        {cls.role === "Teacher" ? (
-                          <GraduationCap size={12} />
-                        ) : (
-                          <UserCheck size={12} />
-                        )}
-                        {cls.role === "Teacher" ? "Giáo viên" : "Học sinh"}
-                      </div>
-                    </div>
-                    <div className="card-body">
-                      <h3>{cls.name}</h3>
-                      <p>
-                        {cls.description ||
-                          "Khám phá kiến thức mới mỗi ngày..."}
-                      </p>
-                      <div className="card-footer">
-                        <div className="meta">
-                          <span>
-                            <Users size={12} /> 0
-                          </span>
-                          <span>
-                            <ClipboardList size={12} /> 0
-                          </span>
-                        </div>
-                        <Link
-                          to={`/class/${cls.id}`}
-                          className="btn-enter-arrow"
-                        >
-                          Vào lớp <ArrowRight size={14} />
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ))
+                <>
+                  {(activityError || error) && (
+                    <p className="panel-empty error-state">
+                      Một số thông báo chưa tải được.
+                    </p>
+                  )}
+
+                  {!activityError && !error && !feedItems.length && (
+                    <p className="panel-empty">Chưa có thông báo mới.</p>
+                  )}
+
+                  {feedItems.slice(0, 4).map((item) => (
+                    <ActivityItem
+                      key={`${item.classId}-${item.type}-${item.id}`}
+                      item={item}
+                    />
+                  ))}
+                </>
               )}
             </div>
-          </div>
+          </section>
 
-          {/* Cột phải */}
-          <div className="right-column">
-            {/* Widget: Thông báo (feed gộp) */}
-            <section className="side-card">
-              <div className="side-header">
-                <h3>
-                  <Bell size={16} /> Thông báo
-                </h3>
-                {feedItems.length > 4 && (
-                  <Link to="/notifications" className="btn-text">
-                    Tất cả
-                  </Link>
-                )}
-              </div>
+          <section className="dashboard-panel">
+            <div className="panel-header">
+              <h2>
+                <Clock size={17} strokeWidth={1.7} />
+                Thời hạn bài tập
+              </h2>
+            </div>
 
-              <div className="side-scroll">
-                {loadingFeed && (
-                  <div className="activity-item">
-                    <div className="dot blue"></div>
-                    <div className="text">
-                      <p>Đang tải thông báo...</p>
-                    </div>
-                  </div>
-                )}
+            <div className="panel-body">
+              {loadingActivity ? (
+                <p className="panel-empty">Đang tải bài tập...</p>
+              ) : (
+                <>
+                  {(activityError || error) && (
+                    <p className="panel-empty error-state">
+                      Một số dữ liệu bài tập chưa tải được.
+                    </p>
+                  )}
 
-                {!loadingFeed && feedItems.length === 0 && (
-                  <div className="activity-item">
-                    <div className="dot"></div>
-                    <div className="text">
-                      <p>Chưa có thông báo nào.</p>
-                    </div>
-                  </div>
-                )}
+                  {!activityError && !error && !deadlines.length && (
+                    <p className="panel-empty">Không có bài tập sắp hết hạn.</p>
+                  )}
 
-                {!loadingFeed &&
-                  visibleFeed.map((item) => (
-                    <div
-                      key={`${item.type}-${item.id}`}
-                      className="activity-item"
-                    >
-                      <div
-                        className={`dot ${item.type === "assignment" ? "orange" : "blue"}`}
-                      ></div>
-                      <div className="text">
-                        <p>
-                          <strong>{item.className}</strong>:{" "}
-                          {item.type === "assignment" ? (
-                            <span>
-                              <FileText
-                                size={11}
-                                style={{
-                                  marginRight: 3,
-                                  verticalAlign: "middle",
-                                }}
-                              />
-                              Bài tập mới: {item.title}
-                            </span>
-                          ) : (
-                            <span>
-                              <Megaphone
-                                size={11}
-                                style={{
-                                  marginRight: 3,
-                                  verticalAlign: "middle",
-                                }}
-                              />
-                              {item.title}
-                            </span>
-                          )}
-                        </p>
-
-                        {item.preview && (
-                          <p className="ann-preview">
-                            {item.preview.length > 60
-                              ? item.preview.slice(0, 60) + "..."
-                              : item.preview}
-                          </p>
-                        )}
-
-                        {item.type === "assignment" && item.dueDate && (
-                          <p
-                            className="ann-preview"
-                            style={{ color: "#f59e0b" }}
-                          >
-                            <Clock
-                              size={10}
-                              style={{
-                                marginRight: 3,
-                                verticalAlign: "middle",
-                              }}
-                            />
-                            {formatDeadline(item.dueDate)}
-                          </p>
-                        )}
-
-                        <span>{timeAgo(item.createdAt)}</span>
-                      </div>
-                    </div>
+                  {deadlines.map((assignment) => (
+                    <DeadlineItem
+                      key={`${assignment.classId}-${assignment.id}`}
+                      assignment={assignment}
+                    />
                   ))}
-              </div>
-            </section>
-
-            {/* Widget: Sắp hết hạn */}
-            <section className="side-card">
-              <div className="side-header">
-                <h3>
-                  <Clock size={16} /> Sắp hết hạn
-                </h3>
-              </div>
-
-              <div className="side-scroll">
-                {loadingDead && (
-                  <div className="deadline-box">
-                    <Calendar size={18} />
-                    <div className="info">
-                      <h4>Đang tải...</h4>
-                    </div>
-                  </div>
-                )}
-
-                {!loadingDead && deadlines.length === 0 && (
-                  <div className="deadline-box">
-                    <Calendar size={18} />
-                    <div className="info">
-                      <h4>Không có bài tập sắp hết hạn</h4>
-                    </div>
-                  </div>
-                )}
-
-                {!loadingDead &&
-                  deadlines.map((d) => (
-                    <div
-                      key={d.id}
-                      className={`deadline-box ${deadlineUrgency(d.dueDate)}`}
-                    >
-                      {deadlineUrgency(d.dueDate) === "urgent" ? (
-                        <AlertCircle size={18} />
-                      ) : (
-                        <Calendar size={18} />
-                      )}
-                      <div className="info">
-                        <h4>{d.title}</h4>
-                        <p className="deadline-class">{d.className}</p>
-                        <p>{formatDeadline(d.dueDate)}</p>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </section>
-          </div>
-        </div>
-      </main>
+                </>
+              )}
+            </div>
+          </section>
+        </aside>
+      </div>
     </div>
   );
-};
-
-export default Home;
+}

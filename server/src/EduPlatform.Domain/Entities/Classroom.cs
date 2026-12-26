@@ -14,6 +14,7 @@ public class Classroom : BaseEntity
 
     public string? Color { get; set; }
 
+    public string? BannerUrl { get; set; }
 
     public virtual User Teacher { get; set; }
     public virtual ICollection<ClassroomMember> ClassroomMembers { get; set; } = new List<ClassroomMember>();

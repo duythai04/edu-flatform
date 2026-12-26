@@ -146,6 +146,9 @@ namespace EduPlatform.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
+                    b.Property<string>("BannerUrl")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("ClassCode")
                         .IsRequired()
                         .HasColumnType("longtext");

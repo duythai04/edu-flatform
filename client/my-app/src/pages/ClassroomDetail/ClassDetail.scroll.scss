@@ -1,0 +1,106 @@
+.class-detail-page.class-detail-scroll {
+  box-sizing: border-box;
+  height: var(--detail-height, calc(100dvh - 64px));
+  min-height: 0;
+  max-height: none;
+
+  display: flex;
+  flex-direction: column;
+
+  overflow: hidden;
+
+  > .classroom-page-header,
+  > .classroom-tabs,
+  > .page-error {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .classroom-description {
+    max-height: 80px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  > .classroom-content {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+
+    scrollbar-width: thin;
+    scrollbar-color: #aab5bf transparent;
+
+    padding-bottom: 20px;
+
+    &::-webkit-scrollbar {
+      width: 7px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: #aab5bf;
+      border-radius: 4px;
+    }
+
+    &::-webkit-scrollbar-thumb:hover {
+      background: #8293a2;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #526d82;
+      outline-offset: -2px;
+    }
+  }
+
+  .stream-main,
+  .stream-aside,
+  .feed-item-body,
+  .classwork-section,
+  .people-section {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .feed-item-body {
+    p {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+  }
+
+  .assignment-table-wrapper {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .comment-area {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 768px), (max-height: 800px) {
+  .class-detail-page.class-detail-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    scrollbar-width: thin;
+    scrollbar-color: #aab5bf transparent;
+
+    > .classroom-content {
+      flex: 0 0 auto;
+      overflow: visible;
+      scrollbar-gutter: auto;
+    }
+  }
+}

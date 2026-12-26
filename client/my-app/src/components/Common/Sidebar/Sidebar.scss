@@ -1,195 +1,241 @@
-@import "../../../styles/variables";
-
-$nav-height: 66px;
-
-.sidebar-overlay {
-  display: none;
-
-  @media (max-width: 1024px) {
-    position: fixed;
-    top: $nav-height;
-    left: 0;
-    width: 100vw;
-    height: calc(100vh - #{$nav-height});
-    background: rgba(0, 0, 0, 0.3);
-    backdrop-filter: blur(2px);
-    z-index: 950;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    pointer-events: none;
-
-    &.show {
-      display: block;
-      opacity: 1;
-      pointer-events: auto;
-    }
-  }
-}
-
-// 2. SIDEBAR CHÍNH
 .sidebar {
-  width: 280px;
-  background-color: $white !important;
+  width: 248px;
+  height: calc(100dvh - 64px);
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid $border-color;
-  transition:
-    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    width 0.3s ease;
+  background: #fff;
+  border-right: 1px solid #dedede;
+  box-sizing: border-box;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #333;
 
-  // VỊ TRÍ CỐ ĐỊNH DƯỚI NAVBAR
-  position: fixed;
-  top: $nav-height;
-  height: calc(100vh - #{$nav-height});
-  left: 0;
-  z-index: 1000;
-
-  // --- TRÊN DESKTOP (> 1024px) ---
-  @media (min-width: 1025px) {
-    position: sticky;
-
-    &:not(.open) {
-      width: 0;
-      transform: translateX(-100%);
-      border-right: none;
-      visibility: hidden;
-    }
-  }
-
-  // --- TRÊN MOBILE/TABLET (<= 1024px) ---
-  @media (max-width: 1024px) {
-    transform: translateX(-100%);
-
-    &.open {
-      transform: translateX(0);
-      box-shadow: 10px 10px 20px rgba(0, 0, 0, 0.05);
-    }
-  }
-
-  // --- CONTAINER CUỘN ---
-  .sidebar-scroll-container {
+  .sidebar-content {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    padding: 12px 0;
-
-    // Custom scrollbar đơn giản không dùng mixin
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    &::-webkit-scrollbar-thumb {
-      background: transparent;
-      border-radius: 10px;
-    }
-    &:hover::-webkit-scrollbar-thumb {
-      background: #dadce0;
-    }
+    padding: 20px 12px;
   }
 
   .sidebar-group {
-    padding: 0 12px;
-    margin-bottom: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .section-title {
+    margin: 0;
+    padding: 0 12px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #777;
   }
 
   .nav-item {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 16px;
-    margin-bottom: 2px;
-    cursor: pointer;
-    transition: all 0.2s;
-    color: $text-secondary;
-    border-radius: $radius-md;
+    min-height: 40px;
+    padding: 9px 12px;
+    box-sizing: border-box;
+    border-left: 3px solid transparent;
+    border-radius: 2px;
     text-decoration: none;
+    font-size: 13px;
+    color: #444;
 
     &:hover {
-      background-color: $bg-light;
-      color: $text-main;
+      background: #f5f5f5;
+      color: #243b53;
     }
 
     &.active {
-      background-color: rgba($primary-color, 0.08);
-      color: $primary-color !important;
+      background: #edf1f5;
+      border-left-color: #243b53;
+      color: #243b53;
       font-weight: 600;
-      svg {
-        color: $primary-color;
-      }
     }
 
-    .nav-item-content {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      svg {
-        flex-shrink: 0;
-      }
-      .nav-label {
-        font-size: 14.5px;
-        white-space: nowrap;
-      }
+    svg {
+      flex-shrink: 0;
     }
+  }
 
-    .nav-badge {
-      background: #d93025;
-      color: $white;
-      font-size: 11px;
-      padding: 1px 6px;
-      border-radius: 10px;
-      font-weight: bold;
-    }
+  .nav-item-content {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .nav-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nav-badge {
+    min-width: 19px;
+    height: 19px;
+    padding: 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    background: #243b53;
+    color: #fff;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
   }
 
   .sidebar-divider {
     height: 1px;
-    background-color: $border-color;
-    margin: 12px 20px;
-    opacity: 0.6;
+    margin: 18px 12px;
+    background: #e5e5e5;
   }
 
   .section-header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    padding: 12px 16px 8px 16px;
+    justify-content: space-between;
+    padding-right: 12px;
+    margin-bottom: 4px;
 
     .section-title {
-      font-size: 11px;
-      font-weight: 700;
-      color: $text-secondary;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
+      padding-bottom: 0;
     }
+  }
+
+  .class-count {
+    font-size: 11px;
+    color: #777;
   }
 
   .class-item-inner {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
 
-    .class-avatar {
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
-      color: $white;
-      // Thay mixin bằng flexbox thuần
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-      font-weight: bold;
-      flex-shrink: 0;
+    svg {
+      color: #526d82;
+    }
+  }
+
+  .class-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .btn-add-class {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 12px 0;
+    padding: 10px;
+    border: 1px solid #d5d5d5;
+    border-radius: 3px;
+    background: #fff;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 500;
+    color: #243b53;
+
+    &:hover {
+      background: #f5f7f9;
+      border-color: #526d82;
+    }
+  }
+
+  .empty-msg {
+    margin: 8px 12px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #777;
+  }
+
+  .error-msg {
+    color: #a33b35;
+  }
+
+  .sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 18px 24px;
+    border-top: 1px solid #e5e5e5;
+
+    span {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 17px;
+      font-weight: 600;
+      color: #243b53;
     }
 
-    .class-name {
-      font-size: 14px;
-      color: $text-main;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 170px;
+    small {
+      font-size: 11px;
+      color: #888;
     }
+  }
+
+  a:focus-visible {
+    outline: 2px solid #526d82;
+    outline-offset: 2px;
+  }
+
+  .sidebar-content::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  .sidebar-content::-webkit-scrollbar-thumb {
+    background: #d5d5d5;
+    border-radius: 2px;
+  }
+}
+
+.sidebar-overlay {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .sidebar {
+    position: fixed;
+    top: 64px;
+    left: 0;
+    bottom: 0;
+    height: auto;
+    width: 248px;
+    z-index: 1000;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+
+    &.open {
+      transform: translateX(0);
+    }
+  }
+
+  .sidebar-overlay.show {
+    display: block;
+    position: fixed;
+    inset: 64px 0 0;
+    background: rgba(0, 0, 0, 0.25);
+    z-index: 999;
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    top: 60px;
+  }
+
+  .sidebar-overlay.show {
+    top: 60px;
   }
 }

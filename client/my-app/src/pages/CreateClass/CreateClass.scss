@@ -1,444 +1,583 @@
-@import "../../styles/variables";
-
-// ── ROOT ─────────────────────────────────────────────────
 .cc-root {
-  padding: 36px 40px 60px;
-  background-color: $bg-light;
-  min-height: 100vh;
-}
+  width: 100%;
+  min-width: 0;
+  min-height: calc(100dvh - 64px);
+  padding: 28px 32px;
+  box-sizing: border-box;
+  background: #f7f8fa;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #333;
 
-// ── HEADER ────────────────────────────────────────────────
-.cc-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 32px;
+  .cc-header {
+    margin-bottom: 28px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid #dedede;
 
-  &__icon {
-    width: 44px;
-    height: 44px;
-    border-radius: $radius-md;
-    background: $primary-color;
-    color: $white;
+    h1 {
+      margin: 18px 0 10px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 30px;
+      font-weight: 600;
+      color: #243b53;
+    }
+
+    p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #777;
+    }
+  }
+
+  .cc-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #666;
+    font-size: 12px;
+    text-decoration: none;
+
+    &:hover {
+      color: #243b53;
+      text-decoration: underline;
+    }
+  }
+
+  .cc-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+    gap: 24px;
+    max-width: 1150px;
+  }
+
+  .cc-panel {
+    min-width: 0;
+    background: #fff;
+    border: 1px solid #dedede;
+    border-radius: 4px;
+  }
+
+  .cc-panel-header {
+    padding: 17px 20px;
+    background: #fcfcfc;
+    border-bottom: 1px solid #dedede;
+
+    h2 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      color: #243b53;
+      font-size: 15px;
+      font-weight: 600;
+    }
+  }
+
+  .cc-form {
+    padding: 26px;
+  }
+
+  .cc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 26px;
+
+    label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #333;
+    }
+
+    input,
+    textarea {
+      display: block;
+      width: 100%;
+      padding: 11px 12px;
+      box-sizing: border-box;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      background: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      color: #333;
+
+      &::placeholder {
+        color: #999;
+      }
+
+      &:focus {
+        outline: none;
+        border-color: #526d82;
+      }
+
+      &:disabled {
+        background: #f5f5f5;
+        color: #777;
+        cursor: not-allowed;
+      }
+    }
+
+    input {
+      height: 42px;
+    }
+
+    textarea {
+      min-height: 150px;
+      line-height: 1.8;
+      resize: vertical;
+    }
+
+    small {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #777;
+    }
+  }
+
+  .cc-required {
+    color: #a33b35;
+  }
+
+  .cc-color-field {
+    min-width: 0;
+    padding: 0;
+    margin: 0 0 28px;
+    border: none;
+
+    legend {
+      padding: 0;
+      margin-bottom: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #333;
+    }
+
+    small {
+      display: block;
+      margin-top: 12px;
+      font-size: 12px;
+      color: #777;
+    }
+  }
+
+  .cc-colors {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .cc-color {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
-  }
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-radius: 3px;
+    color: #fff;
+    cursor: pointer;
 
-  &__title {
-    font-size: 22px;
-    font-weight: 600;
-    color: $text-main;
-    line-height: 1.3;
-    margin: 0;
-  }
-
-  &__sub {
-    font-size: 13px;
-    color: $text-secondary;
-    margin: 3px 0 0;
-  }
-}
-
-// ── LAYOUT ────────────────────────────────────────────────
-.cc-layout {
-  display: grid;
-  grid-template-columns: 1fr 420px;
-  gap: 24px;
-  align-items: start;
-
-  @media (max-width: 1024px) {
-    grid-template-columns: 1fr;
-  }
-}
-
-// ── CARD ──────────────────────────────────────────────────
-.cc-card {
-  background: $white;
-  border: 1px solid $border-color;
-  border-radius: $radius-lg;
-  padding: 28px 32px;
-  box-shadow: $shadow-sm;
-
-  &__title {
-    font-size: 15px;
-    font-weight: 600;
-    color: $text-main;
-    margin: 0 0 22px;
-  }
-
-  &__title-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 20px;
-
-    .cc-card__title {
-      margin-bottom: 0;
-    }
-  }
-
-  &--code {
-    border-top: 3px solid $primary-color;
-  }
-}
-
-// ── SIDE COLUMN ──────────────────────────────────────────
-.cc-side {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-// ── BADGE ────────────────────────────────────────────────
-.cc-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  background: rgba($primary-color, 0.08);
-  color: $primary-color;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 500;
-}
-
-// ── FIELD ────────────────────────────────────────────────
-.cc-field {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 20px;
-
-  &--grow { flex: 1; }
-  &--fixed { width: 190px; flex-shrink: 0; }
-
-  &__label {
-    font-size: 13px;
-    font-weight: 500;
-    color: $text-main;
-    margin-bottom: 7px;
-  }
-
-  &__required {
-    color: #d93025;
-    margin-left: 2px;
-  }
-
-  &__input {
-    padding: 10px 14px;
-    border: 1px solid $border-color;
-    border-radius: $radius-md;
-    font-size: 14px;
-    color: $text-main;
-    background: $white;
-    outline: none;
-    transition: border-color 0.18s, box-shadow 0.18s;
-    font-family: inherit;
-
-    &::placeholder {
-      color: $text-secondary;
-      opacity: 0.65;
+    &:hover {
+      outline: 1px solid #999;
+      outline-offset: 2px;
     }
 
-    &:focus {
-      border-color: $primary-color;
-      box-shadow: 0 0 0 3px rgba($primary-color, 0.12);
+    &.active {
+      outline: 2px solid #526d82;
+      outline-offset: 3px;
     }
 
     &:disabled {
-      background: $bg-light;
-      cursor: not-allowed;
-      opacity: 0.7;
-    }
-
-    &--textarea {
-      resize: vertical;
-      min-height: 100px;
-      line-height: 1.6;
-    }
-
-    &--select {
-      appearance: none;
-      cursor: pointer;
-      width: 100%;
+      cursor: default;
     }
   }
-}
 
-// ── ROW ───────────────────────────────────────────────────
-.cc-row {
-  display: flex;
-  gap: 24px;
-  margin-bottom: 4px;
+  .cc-form-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 22px;
+    border-top: 1px solid #e5e5e5;
+  }
 
-  @media (max-width: 600px) {
-    flex-direction: column;
+  .cc-required-note {
+    font-size: 11px;
+    color: #888;
 
-    .cc-field--fixed {
-      width: 100%;
+    span {
+      color: #a33b35;
     }
   }
-}
 
-// ── SELECT WRAPPER ────────────────────────────────────────
-.cc-select-wrap {
-  position: relative;
-
-  &__icon {
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: $text-secondary;
-    pointer-events: none;
+  .cc-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
-}
 
-// ── COLOR DOTS ────────────────────────────────────────────
-.cc-colors {
-  display: flex;
-  gap: 10px;
-  margin-top: 2px;
-
-  &__dot {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background-color: var(--dot-color);
-    border: 2px solid transparent;
+  .cc-btn-primary,
+  .cc-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 37px;
+    padding: 0 16px;
+    box-sizing: border-box;
+    border: 1px solid #243b53;
+    border-radius: 3px;
+    background: #243b53;
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    text-decoration: none;
+    white-space: nowrap;
     cursor: pointer;
-    transition: transform 0.18s, box-shadow 0.18s;
-    outline: none;
 
     &:hover {
-      transform: scale(1.12);
+      background: #344e66;
+      border-color: #344e66;
     }
 
-    &--active {
-      transform: scale(1.12);
-      box-shadow:
-        0 0 0 2px $white,
-        0 0 0 4px var(--dot-color);
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .cc-btn-secondary {
+    background: #fff;
+    border-color: #ccc;
+    color: #555;
+
+    &:hover {
+      background: #f5f5f5;
+      border-color: #bbb;
+    }
+  }
+
+  .cc-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  .cc-code-content {
+    padding: 20px;
+
+    > p {
+      margin: 0 0 16px;
+      font-size: 12px;
+      line-height: 1.7;
+      color: #777;
+    }
+  }
+
+  .cc-code-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 22px 12px;
+    margin-bottom: 16px;
+    background: #f5f6f8;
+    border: 1px solid #dedede;
+    border-radius: 3px;
+  }
+
+  .cc-code-label {
+    font-size: 11px;
+    color: #777;
+  }
+
+  .cc-code {
+    font-family: "Courier New", monospace;
+    font-size: 27px;
+    font-weight: 600;
+    letter-spacing: 4px;
+    color: #243b53;
+    overflow-wrap: anywhere;
+
+    &.empty {
+      color: #aaa;
+    }
+  }
+
+  .cc-copy-button {
+    width: 100%;
+  }
+
+  .cc-code-content .cc-code-note {
+    margin: 14px 0 0;
+    font-size: 11px;
+    line-height: 1.7;
+    color: #888;
+  }
+
+  .cc-code-content .cc-copy-message {
+    margin: 10px 0 0;
+    font-size: 11px;
+    color: #526d82;
+  }
+
+  .cc-preview-content {
+    padding: 18px;
+  }
+
+  .cc-preview-card {
+    min-width: 0;
+    background: #fff;
+    border: 1px solid #dedede;
+    border-top: 3px solid #243b53;
+    border-radius: 3px;
+
+    h3 {
+      margin: 0;
+      padding: 16px 14px 10px;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: #243b53;
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      display: -webkit-box;
+      margin: 0 14px 16px;
+      min-height: 38px;
+      overflow: hidden;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      font-size: 12px;
+      line-height: 1.7;
+      color: #777;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .cc-preview-footer {
+    padding: 12px 14px;
+    background: #fcfcfc;
+    border-top: 1px solid #e5e5e5;
+    font-size: 11px;
+    color: #777;
+  }
+
+  .cc-help-content {
+    padding: 18px 20px;
+    font-size: 12px;
+    line-height: 1.8;
+    color: #666;
+
+    ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    li {
+      margin-bottom: 9px;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+  }
+
+  .cc-help-note {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid #e5e5e5;
+
+    strong {
+      font-size: 12px;
+      color: #94652b;
+    }
+
+    p {
+      margin: 6px 0 0;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+  }
+
+  .cc-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 12px 14px;
+    margin-bottom: 22px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    font-size: 13px;
+    line-height: 1.6;
+
+    svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    &.success {
+      background: #eef5ee;
+      border-color: #d4e3d4;
+      color: #426b42;
+    }
+
+    &.error {
+      background: #f9eeee;
+      border-color: #dfbaba;
+      color: #a33b35;
+    }
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #526d82;
+    outline-offset: 3px;
+  }
+}
+
+@media (max-width: 1280px) {
+  .cc-root {
+    padding: 24px;
+
+    .cc-layout {
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 20px;
     }
   }
 }
 
-// ── CREATE BUTTON ─────────────────────────────────────────
-.cc-btn-create {
-  margin-top: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 11px 24px;
-  border-radius: $radius-md;
-  border: none;
-  background: var(--btn-color, $primary-color);
-  color: $white;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.18s, transform 0.15s, box-shadow 0.18s;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+@media (max-width: 1000px) {
+  .cc-root {
+    .cc-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
 
-  &:hover:not(:disabled) {
-    opacity: 0.88;
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
-    transform: translateY(-1px);
+    .cc-side {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .cc-root {
+    padding: 20px 16px;
+    min-height: calc(100dvh - 60px);
+
+    .cc-header h1 {
+      font-size: 26px;
+    }
+
+    .cc-form {
+      padding: 20px;
+    }
+
+    .cc-side {
+      grid-template-columns: 1fr;
+    }
+
+    .cc-panel-header {
+      padding: 15px 18px;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .cc-root {
+    .cc-form-footer {
+      flex-wrap: wrap;
+    }
+
+    .cc-actions {
+      width: 100%;
+      justify-content: flex-end;
+    }
+
+    .cc-btn-primary {
+      flex: 1;
+    }
+  }
+}
+
+.cc-root {
+  .cc-banner-field {
+    min-width: 0;
+    padding: 0;
+    margin: 0 0 28px;
+    border: none;
+
+    legend {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 0;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #333;
+    }
   }
 
-  &:active:not(:disabled) {
-    transform: translateY(0);
-    opacity: 1;
+  .cc-optional {
+    font-size: 11px;
+    font-weight: 400;
+    color: #888;
   }
 
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
+  .cc-banner-description {
+    margin: 0 0 14px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: #777;
   }
 
-  &__spinner {
-    animation: cc-spin 0.8s linear infinite;
+  .cc-preview-card {
+    overflow: hidden;
+  }
+
+  .cc-banner-retry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+
+  .cc-status.processing {
+    background: #edf1f5;
+    border-color: #d5dfe7;
+    color: #526d82;
+  }
+
+  .cc-spinner {
+    animation: cc-spin 1s linear infinite;
   }
 }
 
 @keyframes cc-spin {
-  to { transform: rotate(360deg); }
-}
-
-// ── CODE BOX ─────────────────────────────────────────────
-.cc-code-box {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba($primary-color, 0.05);
-  border: 1px solid rgba($primary-color, 0.18);
-  border-radius: $radius-md;
-  padding: 18px 20px;
-  margin-bottom: 14px;
-
-  &__code {
-    font-size: 28px;
-    font-weight: 700;
-    color: var(--code-color, $primary-color);
-    letter-spacing: 5px;
-    line-height: 1;
-  }
-
-  &__regen {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 8px 12px;
-    background: $white;
-    border: 1px solid $border-color;
-    border-radius: $radius-md;
-    font-size: 11px;
-    font-weight: 500;
-    color: $text-secondary;
-    cursor: pointer;
-    transition: color 0.15s, border-color 0.15s, background 0.15s;
-
-    &:hover:not(:disabled) {
-      color: $primary-color;
-      border-color: rgba($primary-color, 0.4);
-      background: rgba($primary-color, 0.04);
-    }
-
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
+  to {
+    transform: rotate(360deg);
   }
 }
 
-// ── CODE DESC ─────────────────────────────────────────────
-.cc-code-desc {
-  font-size: 12.5px;
-  color: $text-secondary;
-  line-height: 1.65;
-  margin-bottom: 18px;
-}
-
-// ── CODE ACTIONS ──────────────────────────────────────────
-.cc-code-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-
-  &__btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 10px 12px;
-    background: $white;
-    border: 1px solid $border-color;
-    border-radius: $radius-md;
-    font-size: 13px;
-    font-weight: 500;
-    color: $text-main;
-    cursor: pointer;
-    transition: color 0.15s, border-color 0.15s, background 0.15s;
-
-    &:hover:not(:disabled) {
-      border-color: rgba($primary-color, 0.45);
-      color: $primary-color;
-      background: rgba($primary-color, 0.03);
+@media (max-width: 480px) {
+  .cc-root {
+    .cc-banner-retry {
+      flex-direction: column;
     }
 
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    &--copied {
-      border-color: #34a853;
-      color: #1e8e3e;
-      background: rgba(#34a853, 0.06);
-
-      &:hover:not(:disabled) {
-        border-color: #34a853;
-        color: #1e8e3e;
-        background: rgba(#34a853, 0.06);
+    .cc-banner-field {
+      .classroom-banner {
+        max-height: 140px;
       }
-    }
-  }
-}
-
-// ── PERMISSIONS ──────────────────────────────────────────
-.cc-perms {
-  display: flex;
-  flex-direction: column;
-
-  &__item {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 11px 0;
-    border-bottom: 1px solid $border-color;
-    cursor: pointer;
-    user-select: none;
-
-    &:last-child {
-      border-bottom: none;
-      padding-bottom: 0;
-    }
-  }
-
-  &__icon {
-    width: 30px;
-    height: 30px;
-    border-radius: 7px;
-    background: $bg-light;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: $text-secondary;
-    flex-shrink: 0;
-  }
-
-  &__label {
-    flex: 1;
-    font-size: 13.5px;
-    color: $text-main;
-  }
-}
-
-// ── TOGGLE SWITCH ─────────────────────────────────────────
-.cc-toggle {
-  position: relative;
-  width: 40px;
-  height: 22px;
-  background: #dadce0;
-  border-radius: 11px;
-  cursor: pointer;
-  transition: background 0.2s;
-  flex-shrink: 0;
-  outline: none;
-
-  &:focus-visible {
-    box-shadow: 0 0 0 3px rgba($primary-color, 0.2);
-  }
-
-  &--on {
-    background: var(--toggle-color, $primary-color);
-  }
-
-  &__thumb {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: $white;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-
-    .cc-toggle--on & {
-      transform: translateX(18px);
     }
   }
 }

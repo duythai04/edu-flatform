@@ -1,269 +1,434 @@
-import React, { useState, useEffect } from "react";
-import { X, FileText, Paperclip, Send, Loader2, Clock } from "lucide-react";
-import "./CreateAssignmentModal.scss";
+import { useState, useEffect } from "react";
+import { X, Paperclip, AlertCircle } from "lucide-react";
+
 import { API_BASE_URL } from "../../config/api";
 import { safeFetch } from "../../config/fetchHelper";
 
-const CreateAssignmentModal = ({ isOpen, onClose, classroomId, onRefresh }) => {
-  const [asmData, setAsmData] = useState({
-    title: "",
-    description: "",
-    dueDate: "",
-    dueTime: "23:59",
-    maxScore: 100,
-  });
+import "./CreateAssignmentModal.scss";
 
+const initialData = {
+  title: "",
+  description: "",
+  dueDate: "",
+  dueTime: "23:59",
+  maxScore: 100,
+};
+
+export default function CreateAssignmentModal({
+  isOpen,
+  onClose,
+  classroomId,
+  onRefresh,
+}) {
+  if (!isOpen) return null;
+
+  return (
+    <AssignmentForm
+      classroomId={classroomId}
+      onClose={onClose}
+      onRefresh={onRefresh}
+    />
+  );
+}
+
+function AssignmentForm({ classroomId, onClose, onRefresh }) {
+  const [asmData, setAsmData] = useState(initialData);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [createdId, setCreatedId] = useState(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setAsmData({
-        title: "",
-        description: "",
-        dueDate: "",
-        dueTime: "23:59",
-        maxScore: 100,
-      });
-      setSelectedFiles([]);
-    }
-  }, [isOpen]);
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && !loading) {
+        onClose();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [loading, onClose]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setAsmData((prev) => ({ ...prev, [name]: value }));
+
+    setAsmData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
   const handleFileChange = (e) => {
-    const files = Array.from(e.target.files);
+    const files = Array.from(e.target.files || []);
+
     setSelectedFiles((prev) => [...prev, ...files]);
+
+    e.target.value = "";
   };
 
   const removeFile = (index) => {
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Ghép dueDate + dueTime thành ISO string
   const buildDueDate = () => {
     if (!asmData.dueDate) return null;
-    const time = asmData.dueTime || "23:59";
-    return new Date(`${asmData.dueDate}T${time}:00`).toISOString();
+
+    return new Date(
+      `${asmData.dueDate}T${asmData.dueTime || "23:59"}:00`,
+    ).toISOString();
   };
 
-  const handleCreateAssignment = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!asmData.title.trim()) return;
 
-    setLoading(true);
+    if (loading || !asmData.title.trim()) return;
+
     const token = localStorage.getItem("token");
 
-    try {
-      const payload = {
-        title: asmData.title.trim(),
-        description: asmData.description || "",
-        dueDate: buildDueDate(),
-        maxScore: parseInt(asmData.maxScore) || 100,
-        classroomId: classroomId,
-      };
+    if (!token) {
+      setError("Vui lòng đăng nhập để tạo bài tập.");
+      return;
+    }
 
-      const { ok, data: assignment } = await safeFetch(
-        `${API_BASE_URL}/api/assignment`,
-        {
+    const maxScore = Number(asmData.maxScore);
+
+    if (
+      asmData.maxScore === "" ||
+      !Number.isInteger(maxScore) ||
+      maxScore < 0 ||
+      maxScore > 1000
+    ) {
+      setError("Điểm tối đa phải là số nguyên từ 0 đến 1000.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      let assignmentId = createdId;
+
+      if (!assignmentId) {
+        const response = await safeFetch(`${API_BASE_URL}/api/assignment`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(payload),
-        },
-      );
+          body: JSON.stringify({
+            title: asmData.title.trim(),
+            description: asmData.description.trim(),
+            dueDate: buildDueDate(),
+            maxScore,
+            classroomId,
+          }),
+        });
 
-      if (!ok) {
-        const msg =
-          typeof assignment === "string" ? assignment : assignment?.message;
-        throw new Error(
-          msg || "Lỗi khi tạo bài tập. Vui lòng kiểm tra Console.",
-        );
+        if (!response.ok) {
+          const message =
+            typeof response.data === "string"
+              ? response.data
+              : response.data?.message;
+
+          throw new Error(message || "Không thể tạo bài tập.");
+        }
+
+        assignmentId = response.data?.id;
+
+        if (!assignmentId) {
+          await onRefresh?.();
+
+          if (selectedFiles.length > 0) {
+            setError(
+              "Bài tập đã được tạo nhưng không nhận được ID để tải tài liệu. Vui lòng đóng biểu mẫu và kiểm tra bài tập.",
+            );
+            setCreatedId("unavailable");
+            return;
+          }
+
+          onClose();
+          return;
+        }
+
+        setCreatedId(assignmentId);
       }
 
-      // Upload file đính kèm
-      if (selectedFiles.length > 0 && assignment?.id) {
-        for (const file of selectedFiles) {
-          const formData = new FormData();
-          formData.append("file", file);
-          await safeFetch(
-            `${API_BASE_URL}/api/assignment/${assignment.id}/files`,
-            {
-              method: "POST",
-              headers: { Authorization: `Bearer ${token}` },
-              body: formData,
+      const failedFiles = [];
+
+      for (const file of selectedFiles) {
+        const formData = new FormData();
+        formData.append("file", file);
+
+        const response = await safeFetch(
+          `${API_BASE_URL}/api/assignment/${assignmentId}/files`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
             },
-          );
+            body: formData,
+          },
+        );
+
+        if (!response.ok) {
+          failedFiles.push(file);
         }
       }
 
-      onRefresh();
+      setSelectedFiles(failedFiles);
+
+      if (failedFiles.length > 0) {
+        setError(
+          `Bài tập đã được tạo, nhưng ${failedFiles.length} tài liệu chưa tải lên thành công. Bạn có thể thử lại.`,
+        );
+
+        await onRefresh?.();
+        return;
+      }
+
+      await onRefresh?.();
       onClose();
-    } catch (error) {
-      alert(error.message);
+    } catch (err) {
+      setError(err.message || "Đã xảy ra lỗi.");
     } finally {
       setLoading(false);
     }
   };
 
-  if (!isOpen) return null;
+  const formDisabled = loading || Boolean(createdId);
 
   return (
     <div className="cam-overlay">
-      <form className="cam-container" onSubmit={handleCreateAssignment}>
+      <form
+        className="cam-container"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cam-title"
+        onSubmit={handleSubmit}
+      >
         <header className="cam-header">
-          <div className="cam-header__left">
-            <FileText size={20} />
-            <h2>Tạo bài tập mới</h2>
+          <div>
+            <h2 id="cam-title">Tạo bài tập mới</h2>
+
+            <p>Thiết lập nội dung và yêu cầu của bài tập.</p>
           </div>
-          <button type="button" onClick={onClose} className="cam-header__close">
-            <X size={20} />
+
+          <button
+            type="button"
+            className="cam-close"
+            aria-label="Đóng biểu mẫu"
+            onClick={onClose}
+            disabled={loading}
+          >
+            <X size={20} strokeWidth={1.7} />
           </button>
         </header>
 
         <div className="cam-body">
-          <main className="cam-main">
-            {/* Tiêu đề */}
+          <section className="cam-main">
+            <h3 className="cam-section-title">Nội dung bài tập</h3>
+
             <div className="cam-field">
-              <label>Tiêu đề *</label>
+              <label htmlFor="assignment-title">
+                Tiêu đề <span className="required">*</span>
+              </label>
+
               <input
+                id="assignment-title"
                 name="title"
                 type="text"
                 value={asmData.title}
                 onChange={handleInputChange}
+                placeholder="Nhập tiêu đề bài tập"
+                disabled={formDisabled}
                 required
-                disabled={loading}
-                placeholder="Nhập tiêu đề bài tập..."
+                autoFocus
               />
             </div>
 
-            {/* Hướng dẫn */}
             <div className="cam-field">
-              <label>Hướng dẫn</label>
+              <label htmlFor="assignment-description">Hướng dẫn</label>
+
               <textarea
+                id="assignment-description"
                 name="description"
                 value={asmData.description}
                 onChange={handleInputChange}
-                disabled={loading}
-                placeholder="Mô tả yêu cầu bài tập..."
+                placeholder="Nhập nội dung và yêu cầu của bài tập..."
+                disabled={formDisabled}
+                rows={7}
               />
             </div>
 
-            {/* Đính kèm file */}
-            <div className="cam-attach">
-              <label className="cam-attach__btn">
-                <Paperclip size={16} /> Tải lên tài liệu
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={handleFileChange}
-                  disabled={loading}
-                />
-              </label>
-              {selectedFiles.length > 0 && (
+            <div className="cam-attachments">
+              <div className="cam-attachments-header">
+                <h3>Tài liệu đính kèm</h3>
+
+                <span>{selectedFiles.length} tệp</span>
+              </div>
+
+              {selectedFiles.length === 0 ? (
+                <p className="cam-empty-files">Chưa có tài liệu đính kèm.</p>
+              ) : (
                 <div className="cam-file-list">
-                  {selectedFiles.map((f, i) => (
-                    <div key={i} className="cam-file-item">
-                      <Paperclip size={14} />
-                      <span>{f.name}</span>
+                  {selectedFiles.map((file, index) => (
+                    <div
+                      className="cam-file-item"
+                      key={`${file.name}-${index}`}
+                    >
+                      <Paperclip size={16} strokeWidth={1.7} />
+
+                      <div className="cam-file-info">
+                        <span>{file.name}</span>
+
+                        <small>{(file.size / 1024).toFixed(1)} KB</small>
+                      </div>
+
                       <button
                         type="button"
                         className="cam-file-remove"
-                        onClick={() => removeFile(i)}
+                        aria-label={`Xóa ${file.name}`}
+                        onClick={() => removeFile(index)}
                         disabled={loading}
                       >
-                        <X size={12} />
+                        <X size={15} />
                       </button>
                     </div>
                   ))}
                 </div>
               )}
+
+              <label className="cam-file-picker">
+                <Paperclip size={15} strokeWidth={1.7} />
+                Thêm tài liệu
+                <input
+                  type="file"
+                  multiple
+                  onChange={handleFileChange}
+                  disabled={loading || createdId === "unavailable"}
+                />
+              </label>
             </div>
-          </main>
+          </section>
 
           <aside className="cam-side">
-            {/* Điểm tối đa */}
+            <h3 className="cam-section-title">Thiết lập bài tập</h3>
+
             <div className="cam-field">
-              <label>Điểm tối đa</label>
-              <input
-                name="maxScore"
-                type="number"
-                min={0}
-                max={1000}
-                value={asmData.maxScore}
-                onChange={handleInputChange}
-                disabled={loading}
-              />
+              <label htmlFor="assignment-score">Điểm tối đa</label>
+
+              <div className="cam-score-input">
+                <input
+                  id="assignment-score"
+                  name="maxScore"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  step={1}
+                  value={asmData.maxScore}
+                  onChange={handleInputChange}
+                  disabled={formDisabled}
+                  required
+                />
+
+                <span>điểm</span>
+              </div>
             </div>
 
-            {/* Hạn chót — ngày */}
             <div className="cam-field">
-              <label>Ngày hạn chót</label>
+              <label htmlFor="assignment-date">Ngày hết hạn</label>
+
               <input
+                id="assignment-date"
                 name="dueDate"
                 type="date"
                 value={asmData.dueDate}
                 onChange={handleInputChange}
-                disabled={loading}
+                disabled={formDisabled}
               />
+
+              <small>Để trống nếu không giới hạn thời gian nộp.</small>
             </div>
 
-            {/* Hạn chót — giờ (chỉ hiện khi đã chọn ngày) */}
             {asmData.dueDate && (
-              <div className="cam-field cam-field--time">
-                <label>
-                  <Clock size={13} /> Giờ hạn chót
-                </label>
+              <div className="cam-field">
+                <label htmlFor="assignment-time">Giờ hết hạn</label>
+
                 <input
+                  id="assignment-time"
                   name="dueTime"
                   type="time"
                   value={asmData.dueTime}
                   onChange={handleInputChange}
-                  disabled={loading}
+                  disabled={formDisabled}
                 />
               </div>
             )}
 
-            {/* Preview hạn chót */}
-            {asmData.dueDate && (
-              <p className="cam-due-preview">
-                Hạn nộp:{" "}
-                <strong>
-                  {new Date(
-                    `${asmData.dueDate}T${asmData.dueTime || "23:59"}:00`,
-                  ).toLocaleString("vi-VN")}
-                </strong>
-              </p>
-            )}
+            <div className="cam-summary">
+              <h4>Thông tin bài tập</h4>
+
+              <dl>
+                <dt>Điểm tối đa</dt>
+                <dd>{asmData.maxScore || 0} điểm</dd>
+
+                <dt>Thời hạn nộp</dt>
+                <dd>
+                  {asmData.dueDate
+                    ? new Date(
+                        `${asmData.dueDate}T${asmData.dueTime || "23:59"}:00`,
+                      ).toLocaleString("vi-VN")
+                    : "Không giới hạn"}
+                </dd>
+
+                <dt>Tài liệu đính kèm</dt>
+                <dd>{selectedFiles.length} tệp chờ tải lên</dd>
+              </dl>
+            </div>
           </aside>
         </div>
 
+        {error && (
+          <div className="cam-error" role="alert">
+            <AlertCircle size={17} />
+            <span>{error}</span>
+          </div>
+        )}
+
         <footer className="cam-footer">
-          <button type="button" onClick={onClose} disabled={loading}>
-            Hủy
-          </button>
-          <button
-            type="submit"
-            className="cam-btn--submit"
-            disabled={loading || !asmData.title.trim()}
-          >
-            {loading ? (
-              <Loader2 size={18} className="cam-spin" />
-            ) : (
-              <Send size={18} />
-            )}{" "}
-            Giao bài
-          </button>
+          <span className="cam-required-note">
+            <span>*</span> Trường thông tin bắt buộc
+          </span>
+
+          <div className="cam-actions">
+            <button
+              type="button"
+              className="cam-btn-secondary"
+              onClick={onClose}
+              disabled={loading}
+            >
+              {createdId ? "Đóng" : "Hủy"}
+            </button>
+
+            <button
+              type="submit"
+              className="cam-btn-primary"
+              disabled={
+                loading || !asmData.title.trim() || createdId === "unavailable"
+              }
+            >
+              {loading
+                ? "Đang xử lý..."
+                : createdId
+                  ? "Hoàn tất tải tài liệu"
+                  : "Giao bài"}
+            </button>
+          </div>
         </footer>
       </form>
     </div>
   );
-};
-
-export default CreateAssignmentModal;
+}

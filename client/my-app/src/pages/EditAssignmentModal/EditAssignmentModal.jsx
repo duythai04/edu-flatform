@@ -1,351 +1,643 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   X,
-  FileText,
   Paperclip,
-  Save,
+  FileText,
   Loader2,
-  Clock,
   Trash2,
+  AlertCircle,
+  Undo2,
 } from "lucide-react";
+
 import "./EditAssignmentModal.scss";
 import { API_BASE_URL } from "../../config/api";
 import { safeFetch } from "../../config/fetchHelper";
 
-const EditAssignmentModal = ({ isOpen, onClose, assignment, onRefresh }) => {
-  const [asmData, setAsmData] = useState({
-    title: "",
-    description: "",
-    dueDate: "",
-    dueTime: "23:59",
-    maxScore: 100,
-  });
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
+const initialData = {
+  title: "",
+  description: "",
+  dueDate: "",
+  dueTime: "23:59",
+  maxScore: 100,
+};
+
+const formatSize = (bytes) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const getLocalDate = (date) => {
+  const pad = (value) => String(value).padStart(2, "0");
+
+  return [
+    date.getFullYear(),
+    pad(date.getMonth() + 1),
+    pad(date.getDate()),
+  ].join("-");
+};
+
+const getLocalTime = (date) => {
+  const pad = (value) => String(value).padStart(2, "0");
+
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const EditAssignmentModal = ({ isOpen, onClose, assignment, onRefresh }) => {
+  const [asmData, setAsmData] = useState(initialData);
   const [existingFiles, setExistingFiles] = useState([]);
   const [newFiles, setNewFiles] = useState([]);
   const [deletedFileIds, setDeletedFileIds] = useState([]);
+
   const [loading, setLoading] = useState(false);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(true);
+  const [detailError, setDetailError] = useState("");
+  const [error, setError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
+
+  const fileInputRef = useRef(null);
+  const savingRef = useRef(false);
+  const assignmentId = assignment?.id;
 
   useEffect(() => {
-    if (!isOpen || !assignment) return;
+    if (!isOpen || !assignmentId) return;
+
+    let active = true;
 
     const fetchDetail = async () => {
       setLoadingDetail(true);
+      setDetailError("");
+      setError("");
+      setNewFiles([]);
+      setDeletedFileIds([]);
+      setExistingFiles([]);
+      setAsmData(initialData);
+
       const token = localStorage.getItem("token");
+
       try {
         const { ok, data } = await safeFetch(
-          `${API_BASE_URL}/api/assignment/${assignment.id}/detail`,
-          { headers: { Authorization: `Bearer ${token}` } },
+          `${API_BASE_URL}/api/assignment/${assignmentId}/detail`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
         );
-        if (ok && data) {
-          const due = data.dueDate ? new Date(data.dueDate) : null;
-          setAsmData({
-            title: data.title ?? "",
-            description: data.description ?? "",
-            dueDate: due ? due.toISOString().slice(0, 10) : "",
-            dueTime: due ? due.toTimeString().slice(0, 5) : "23:59",
-            maxScore: data.maxScore ?? 100,
-          });
-          setExistingFiles(data.files ?? []);
+
+        if (!ok || !data) {
+          throw new Error("Không thể tải thông tin bài tập.");
+        }
+
+        if (!active) return;
+
+        let due = null;
+
+        if (data.dueDate) {
+          const value = data.dueDate;
+
+          due = new Date(
+            /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`,
+          );
+
+          if (Number.isNaN(due.getTime())) {
+            due = null;
+          }
+        }
+
+        setAsmData({
+          title: data.title ?? "",
+          description: data.description ?? "",
+          dueDate: due ? getLocalDate(due) : "",
+          dueTime: due ? getLocalTime(due) : "23:59",
+          maxScore: data.maxScore ?? 100,
+        });
+
+        setExistingFiles(data.files ?? []);
+      } catch (err) {
+        if (active) {
+          setDetailError(err.message);
         }
       } finally {
-        setLoadingDetail(false);
+        if (active) {
+          setLoadingDetail(false);
+        }
       }
     };
 
     fetchDetail();
-    setNewFiles([]);
-    setDeletedFileIds([]);
-  }, [isOpen, assignment]);
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setAsmData((prev) => ({ ...prev, [name]: value }));
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, assignmentId, retryCount]);
+
+  const handleInputChange = (event) => {
+    const { name, value } = event.target;
+
+    setAsmData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
-  const handleNewFileChange = (e) => {
-    const files = Array.from(e.target.files);
-    setNewFiles((prev) => [...prev, ...files]);
+  const handleNewFileChange = (event) => {
+    const selected = Array.from(event.target.files ?? []);
+
+    const invalidFiles = selected.filter(
+      (file) => file.size === 0 || file.size > MAX_FILE_SIZE,
+    );
+
+    const validFiles = selected.filter(
+      (file) => file.size > 0 && file.size <= MAX_FILE_SIZE,
+    );
+
+    setError(
+      invalidFiles.length
+        ? "Một số tệp rỗng hoặc vượt quá giới hạn 10 MB."
+        : "",
+    );
+
+    setNewFiles((prev) => {
+      const result = [...prev];
+
+      for (const file of validFiles) {
+        const exists = result.some(
+          (item) =>
+            item.name === file.name &&
+            item.size === file.size &&
+            item.lastModified === file.lastModified,
+        );
+
+        if (!exists) {
+          result.push(file);
+        }
+      }
+
+      return result;
+    });
+
+    event.target.value = "";
   };
 
   const removeNewFile = (index) => {
     setNewFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Đánh dấu xoá file cũ (chưa xoá thật, chờ submit)
-  const markDeleteExisting = (fileId) => {
-    setDeletedFileIds((prev) => [...prev, fileId]);
-    setExistingFiles((prev) => prev.filter((f) => f.id !== fileId));
+  const toggleDeleteFile = (fileId) => {
+    setDeletedFileIds((prev) =>
+      prev.includes(fileId)
+        ? prev.filter((id) => id !== fileId)
+        : [...prev, fileId],
+    );
   };
 
   const buildDueDate = () => {
     if (!asmData.dueDate) return null;
-    const time = asmData.dueTime || "23:59";
-    return new Date(`${asmData.dueDate}T${time}:00`).toISOString();
+
+    return new Date(
+      `${asmData.dueDate}T${asmData.dueTime || "23:59"}:00`,
+    ).toISOString();
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!asmData.title.trim()) return;
+  const handleSubmit = async (event) => {
+    event.preventDefault();
 
+    if (
+      savingRef.current ||
+      loadingDetail ||
+      detailError ||
+      !asmData.title.trim()
+    ) {
+      return;
+    }
+
+    const maxScore = Number(asmData.maxScore);
+
+    if (
+      asmData.maxScore === "" ||
+      !Number.isInteger(maxScore) ||
+      maxScore < 0 ||
+      maxScore > 1000
+    ) {
+      setError("Điểm tối đa phải là số nguyên từ 0 đến 1000.");
+      return;
+    }
+
+    savingRef.current = true;
     setLoading(true);
+    setError("");
+
     const token = localStorage.getItem("token");
 
+    const headers = {
+      Authorization: `Bearer ${token}`,
+    };
+
+    const baseUrl = `${API_BASE_URL}/api/assignment/${assignmentId}`;
+
+    let informationSaved = false;
+
     try {
-      //  Cập nhật thông tin bài tập
       const payload = {
         title: asmData.title.trim(),
-        description: asmData.description || "",
+        description: asmData.description.trim(),
         dueDate: buildDueDate(),
-        maxScore: parseInt(asmData.maxScore) || 100,
+        maxScore,
       };
 
-      const { ok, data: err } = await safeFetch(
-        `${API_BASE_URL}/api/assignment/${assignment.id}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
+      const updateResult = await safeFetch(baseUrl, {
+        method: "PUT",
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
         },
-      );
+        body: JSON.stringify(payload),
+      });
 
-      if (!ok) {
-        console.error("Lỗi cập nhật:", err);
-        throw new Error("Cập nhật bài tập thất bại.");
+      if (!updateResult.ok) {
+        throw new Error("Không thể cập nhật thông tin bài tập.");
       }
 
-      //  Xoá các file đã đánh dấu
-      for (const fileId of deletedFileIds) {
-        await safeFetch(
-          `${API_BASE_URL}/api/assignment/${assignment.id}/files/${fileId}`,
-          {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        );
-      }
+      informationSaved = true;
 
-      //  Upload file mới
+      const failedUploads = [];
+      const failedDeletes = [];
+      const uploadedFiles = [];
+
       for (const file of newFiles) {
         const formData = new FormData();
+
         formData.append("file", file);
-        await safeFetch(
-          `${API_BASE_URL}/api/assignment/${assignment.id}/files`,
-          {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
-            body: formData,
-          },
-        );
+
+        const result = await safeFetch(`${baseUrl}/files`, {
+          method: "POST",
+          headers,
+          body: formData,
+        });
+
+        if (!result.ok) {
+          failedUploads.push(file);
+        } else {
+          uploadedFiles.push(file);
+        }
       }
 
-      onRefresh();
+      setNewFiles(failedUploads);
+
+      for (const fileId of deletedFileIds) {
+        const result = await safeFetch(`${baseUrl}/files/${fileId}`, {
+          method: "DELETE",
+          headers,
+        });
+
+        if (!result.ok) {
+          failedDeletes.push(fileId);
+        } else {
+          setExistingFiles((prev) => prev.filter((file) => file.id !== fileId));
+        }
+      }
+
+      setDeletedFileIds(failedDeletes);
+
+      if (uploadedFiles.length > 0) {
+        const detail = await safeFetch(`${baseUrl}/detail`, {
+          headers,
+        });
+
+        if (detail.ok && detail.data) {
+          setExistingFiles(detail.data.files ?? []);
+        }
+      }
+
+      await onRefresh?.();
+
+      if (failedUploads.length || failedDeletes.length) {
+        const messages = [];
+
+        if (failedUploads.length) {
+          messages.push(`${failedUploads.length} tệp chưa tải lên được`);
+        }
+
+        if (failedDeletes.length) {
+          messages.push(`${failedDeletes.length} tệp chưa xóa được`);
+        }
+
+        setError(
+          `Thông tin bài tập đã được lưu, nhưng ${messages.join(
+            " và ",
+          )}. Bạn có thể thử lại.`,
+        );
+
+        return;
+      }
+
       onClose();
-    } catch (error) {
-      alert(error.message);
+    } catch (err) {
+      setError(
+        informationSaved
+          ? "Thông tin bài tập đã được lưu, nhưng chưa thể hoàn tất các thay đổi."
+          : err.message || "Đã xảy ra lỗi khi lưu bài tập.",
+      );
     } finally {
+      savingRef.current = false;
       setLoading(false);
     }
   };
 
-  if (!isOpen || !assignment) return null;
-
-  if (loadingDetail)
-    return (
-      <div className="cam-overlay">
-        <div
-          className="cam-container"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            height: 300,
-          }}
-        >
-          <Loader2 size={32} className="cam-spin" />
-        </div>
-      </div>
-    );
+  if (!isOpen || !assignmentId) return null;
 
   return (
-    <div className="cam-overlay">
-      <form className="cam-container" onSubmit={handleSubmit}>
-        <header className="cam-header">
-          <div className="cam-header__left">
-            <FileText size={20} />
-            <h2>Chỉnh sửa bài tập</h2>
+    <div className="eam-overlay">
+      <form
+        className="eam-dialog"
+        onSubmit={handleSubmit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="eam-title"
+      >
+        <header className="eam-header">
+          <div>
+            <h2 id="eam-title">Chỉnh sửa bài tập</h2>
+            <p>Cập nhật nội dung và tài liệu đính kèm.</p>
           </div>
+
           <button
             type="button"
+            className="eam-close"
             onClick={onClose}
-            className="cam-header__close"
             disabled={loading}
+            aria-label="Đóng"
           >
             <X size={20} />
           </button>
         </header>
 
-        <div className="cam-body">
-          <main className="cam-main">
-            {/* Tiêu đề */}
-            <div className="cam-field">
-              <label>Tiêu đề *</label>
-              <input
-                name="title"
-                type="text"
-                value={asmData.title}
-                onChange={handleInputChange}
-                required
-                disabled={loading}
-                placeholder="Nhập tiêu đề bài tập..."
-              />
-            </div>
+        {loadingDetail ? (
+          <div className="eam-loading">
+            <Loader2 size={22} className="eam-spin" />
+            <span>Đang tải thông tin bài tập...</span>
+          </div>
+        ) : detailError ? (
+          <div className="eam-detail-error">
+            <AlertCircle size={24} />
+            <p>{detailError}</p>
 
-            {/* Hướng dẫn */}
-            <div className="cam-field">
-              <label>Hướng dẫn</label>
-              <textarea
-                name="description"
-                value={asmData.description}
-                onChange={handleInputChange}
-                disabled={loading}
-                placeholder="Mô tả yêu cầu bài tập..."
-              />
-            </div>
-
-            {/* File đã có */}
-            {existingFiles.length > 0 && (
-              <div className="cam-attach">
-                <p className="cam-attach__label">Tệp đính kèm hiện tại</p>
-                <div className="cam-file-list">
-                  {existingFiles.map((f) => (
-                    <div key={f.id} className="cam-file-item">
-                      <Paperclip size={14} />
-                      <span>{f.fileName}</span>
-                      <button
-                        type="button"
-                        className="cam-file-remove"
-                        onClick={() => markDeleteExisting(f.id)}
-                        disabled={loading}
-                        title="Xoá file này"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+            <button
+              type="button"
+              className="eam-button"
+              onClick={() => setRetryCount((prev) => prev + 1)}
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : (
+          <>
+            {error && (
+              <div className="eam-error" role="alert">
+                <AlertCircle size={17} />
+                <span>{error}</span>
               </div>
             )}
 
-            {/* Thêm file mới */}
-            <div className="cam-attach">
-              <label className="cam-attach__btn">
-                <Paperclip size={16} /> Thêm tệp mới
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={handleNewFileChange}
-                  disabled={loading}
-                />
-              </label>
-              {newFiles.length > 0 && (
-                <div className="cam-file-list">
-                  {newFiles.map((f, i) => (
-                    <div key={i} className="cam-file-item cam-file-item--new">
-                      <Paperclip size={14} />
-                      <span>{f.name}</span>
-                      <button
-                        type="button"
-                        className="cam-file-remove"
-                        onClick={() => removeNewFile(i)}
-                        disabled={loading}
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ))}
+            <div className="eam-body">
+              <main className="eam-main">
+                <div className="eam-field">
+                  <label htmlFor="eam-input-title">
+                    Tiêu đề <span>*</span>
+                  </label>
+
+                  <input
+                    id="eam-input-title"
+                    name="title"
+                    value={asmData.title}
+                    onChange={handleInputChange}
+                    placeholder="Nhập tiêu đề bài tập"
+                    required
+                    disabled={loading}
+                  />
                 </div>
-              )}
+
+                <div className="eam-field">
+                  <label htmlFor="eam-description">Hướng dẫn</label>
+
+                  <textarea
+                    id="eam-description"
+                    name="description"
+                    value={asmData.description}
+                    onChange={handleInputChange}
+                    placeholder="Nhập nội dung và yêu cầu bài tập..."
+                    disabled={loading}
+                  />
+                </div>
+
+                <section className="eam-attachments">
+                  <div className="eam-section-heading">
+                    <h3>Tài liệu đính kèm</h3>
+
+                    <span>
+                      {existingFiles.length -
+                        deletedFileIds.length +
+                        newFiles.length}{" "}
+                      tệp
+                    </span>
+                  </div>
+
+                  {existingFiles.length === 0 && newFiles.length === 0 && (
+                    <p className="eam-empty">
+                      Bài tập chưa có tài liệu đính kèm.
+                    </p>
+                  )}
+
+                  <div className="eam-file-list">
+                    {existingFiles.map((file) => {
+                      const deleted = deletedFileIds.includes(file.id);
+
+                      return (
+                        <div
+                          key={file.id}
+                          className={`eam-file ${
+                            deleted ? "eam-file--deleted" : ""
+                          }`}
+                        >
+                          <FileText size={20} className="eam-file-icon" />
+
+                          <div className="eam-file-info">
+                            <span title={file.fileName}>{file.fileName}</span>
+
+                            <small>
+                              {deleted
+                                ? "Sẽ xóa khi lưu"
+                                : formatSize(file.fileSize ?? 0)}
+                            </small>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="eam-file-action"
+                            onClick={() => toggleDeleteFile(file.id)}
+                            disabled={loading}
+                            title={deleted ? "Hoàn tác" : "Xóa tài liệu"}
+                            aria-label={deleted ? "Hoàn tác" : "Xóa tài liệu"}
+                          >
+                            {deleted ? (
+                              <Undo2 size={16} />
+                            ) : (
+                              <Trash2 size={16} />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {newFiles.map((file, index) => (
+                      <div
+                        key={`${file.name}-${file.lastModified}-${index}`}
+                        className="eam-file"
+                      >
+                        <FileText size={20} className="eam-file-icon" />
+
+                        <div className="eam-file-info">
+                          <span title={file.name}>{file.name}</span>
+
+                          <small>{formatSize(file.size)} · Chờ tải lên</small>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="eam-file-action"
+                          onClick={() => removeNewFile(index)}
+                          disabled={loading}
+                          aria-label="Bỏ tệp đã chọn"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    hidden
+                    onChange={handleNewFileChange}
+                    disabled={loading}
+                  />
+
+                  <button
+                    type="button"
+                    className="eam-button eam-attach-button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={loading}
+                  >
+                    <Paperclip size={16} />
+                    Thêm tài liệu
+                  </button>
+
+                  <p className="eam-hint">
+                    Dung lượng tối đa 10 MB cho mỗi tệp.
+                  </p>
+                </section>
+              </main>
+
+              <aside className="eam-side">
+                <h3>Thiết lập bài tập</h3>
+
+                <div className="eam-field">
+                  <label htmlFor="eam-score">Điểm tối đa</label>
+
+                  <input
+                    id="eam-score"
+                    name="maxScore"
+                    type="number"
+                    min={0}
+                    max={1000}
+                    step={1}
+                    required
+                    value={asmData.maxScore}
+                    onChange={handleInputChange}
+                    disabled={loading}
+                  />
+                </div>
+
+                <div className="eam-field">
+                  <label htmlFor="eam-date">Ngày hạn nộp</label>
+
+                  <input
+                    id="eam-date"
+                    name="dueDate"
+                    type="date"
+                    value={asmData.dueDate}
+                    onChange={handleInputChange}
+                    disabled={loading}
+                  />
+                </div>
+
+                {asmData.dueDate && (
+                  <div className="eam-field">
+                    <label htmlFor="eam-time">Giờ hạn nộp</label>
+
+                    <input
+                      id="eam-time"
+                      name="dueTime"
+                      type="time"
+                      value={asmData.dueTime}
+                      onChange={handleInputChange}
+                      disabled={loading}
+                    />
+                  </div>
+                )}
+
+                <div className="eam-deadline">
+                  <span>Hạn nộp bài</span>
+
+                  <strong>
+                    {asmData.dueDate
+                      ? new Date(
+                          `${asmData.dueDate}T${asmData.dueTime || "23:59"}:00`,
+                        ).toLocaleString("vi-VN")
+                      : "Không giới hạn"}
+                  </strong>
+                </div>
+              </aside>
             </div>
-          </main>
+          </>
+        )}
 
-          <aside className="cam-side">
-            {/* Điểm tối đa */}
-            <div className="cam-field">
-              <label>Điểm tối đa</label>
-              <input
-                name="maxScore"
-                type="number"
-                min={0}
-                max={1000}
-                value={asmData.maxScore}
-                onChange={handleInputChange}
-                disabled={loading}
-              />
-            </div>
+        <footer className="eam-footer">
+          <span className="eam-footer-note">
+            Các trường có dấu * là bắt buộc.
+          </span>
 
-            {/* Ngày hạn chót */}
-            <div className="cam-field">
-              <label>Ngày hạn chót</label>
-              <input
-                name="dueDate"
-                type="date"
-                value={asmData.dueDate}
-                onChange={handleInputChange}
-                disabled={loading}
-              />
-            </div>
+          <div className="eam-footer-actions">
+            <button
+              type="button"
+              className="eam-button"
+              onClick={onClose}
+              disabled={loading}
+            >
+              Hủy
+            </button>
 
-            {/* Giờ hạn chót — chỉ hiện khi đã chọn ngày */}
-            {asmData.dueDate && (
-              <div className="cam-field cam-field--time">
-                <label>
-                  <Clock size={13} /> Giờ hạn chót
-                </label>
-                <input
-                  name="dueTime"
-                  type="time"
-                  value={asmData.dueTime}
-                  onChange={handleInputChange}
-                  disabled={loading}
-                />
-              </div>
-            )}
+            <button
+              type="submit"
+              className="eam-button eam-button--primary"
+              disabled={
+                loading ||
+                loadingDetail ||
+                !!detailError ||
+                !asmData.title.trim()
+              }
+            >
+              {loading && <Loader2 size={16} className="eam-spin" />}
 
-            {/* Preview hạn chót */}
-            {asmData.dueDate && (
-              <p className="cam-due-preview">
-                Hạn nộp:{" "}
-                <strong>
-                  {new Date(
-                    `${asmData.dueDate}T${asmData.dueTime || "23:59"}:00`,
-                  ).toLocaleString("vi-VN")}
-                </strong>
-              </p>
-            )}
-          </aside>
-        </div>
-
-        <footer className="cam-footer">
-          <button type="button" onClick={onClose} disabled={loading}>
-            Hủy
-          </button>
-          <button
-            type="submit"
-            className="cam-btn--submit"
-            disabled={loading || !asmData.title.trim()}
-          >
-            {loading ? (
-              <Loader2 size={18} className="cam-spin" />
-            ) : (
-              <Save size={18} />
-            )}{" "}
-            Lưu thay đổi
-          </button>
+              {loading ? "Đang lưu..." : "Lưu thay đổi"}
+            </button>
+          </div>
         </footer>
       </form>
     </div>
