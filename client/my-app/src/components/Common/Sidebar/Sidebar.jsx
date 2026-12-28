@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 
 import { AuthContext } from "../../../contexts/AuthContext";
-
 import { useDashboard } from "../../../hooks/useDashboard";
 
 import {
@@ -43,7 +42,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
   const userId = user?.id;
 
-  const [readVersion, setReadVersion] = useState(0);
+  const [, setReadVersion] = useState(0);
 
   const myClasses = data?.classrooms ?? [];
 
@@ -61,9 +60,12 @@ export default function Sidebar({ isOpen, onClose }) {
   const unreadCount = getUnreadCount(activities, lastReadTime);
 
   useEffect(() => {
+    if (!userId) return;
+
     const refreshUnread = (event) => {
       if (
         event.type === "storage" &&
+        event.key !== null &&
         event.key !== getNotificationStorageKey(userId)
       ) {
         return;
@@ -86,6 +88,12 @@ export default function Sidebar({ isOpen, onClose }) {
       window.removeEventListener("storage", refreshUnread);
     };
   }, [userId]);
+
+  const handleItemClick = () => {
+    if (window.innerWidth <= 1024) {
+      onClose?.();
+    }
+  };
 
   const navLinkClass = ({ isActive }) => `nav-item${isActive ? " active" : ""}`;
 
@@ -112,6 +120,7 @@ export default function Sidebar({ isOpen, onClose }) {
               >
                 <div className="nav-item-content">
                   <Icon size={18} strokeWidth={1.7} />
+
                   <span className="nav-label">{label}</span>
                 </div>
 
@@ -153,6 +162,7 @@ export default function Sidebar({ isOpen, onClose }) {
               >
                 <div className="class-item-inner">
                   <BookOpen size={17} strokeWidth={1.7} />
+
                   <span className="class-name">{cls.name}</span>
                 </div>
               </NavLink>
@@ -183,6 +193,7 @@ export default function Sidebar({ isOpen, onClose }) {
               >
                 <div className="nav-item-content">
                   <Icon size={18} strokeWidth={1.7} />
+
                   <span className="nav-label">{label}</span>
                 </div>
               </NavLink>
