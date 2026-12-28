@@ -1,5 +1,16 @@
-import { useContext } from "react";
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+
 import {
   Plus,
   LogIn,
@@ -14,6 +25,7 @@ import {
 
 import { AuthContext } from "../../contexts/AuthContext";
 import { useDashboard } from "../../hooks/useDashboard";
+import { API_BASE_URL } from "../../config/api";
 
 import {
   parseDashboardDate,
@@ -23,74 +35,217 @@ import {
 
 import "./Home.scss";
 
-function formatDate(value) {
+const EMPTY_LIST = [];
+
+const PREFETCH_DELAY = 250;
+
+const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+const deadlineFormatter = new Intl.DateTimeFormat("vi-VN", {
+  hour: "2-digit",
+  minute: "2-digit",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+const pageDateFormatter = new Intl.DateTimeFormat("vi-VN", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+function timeAgo(value, now) {
   const date = parseDashboardDate(value);
 
   if (!date) return "";
 
-  return date.toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
-function timeAgo(value) {
-  const date = parseDashboardDate(value);
-
-  if (!date) return "";
-
-  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+  const minutes = Math.floor((now - date.getTime()) / 60000);
 
   if (minutes < 1) return "Vừa xong";
-  if (minutes < 60) return `${minutes} phút trước`;
+
+  if (minutes < 60) {
+    return `${minutes} phút trước`;
+  }
 
   const hours = Math.floor(minutes / 60);
 
-  if (hours < 24) return `${hours} giờ trước`;
+  if (hours < 24) {
+    return `${hours} giờ trước`;
+  }
 
-  return formatDate(value);
+  return dateFormatter.format(date);
 }
 
 function formatDeadline(value) {
   const date = parseDashboardDate(value);
 
-  if (!date) return "Chưa có thời hạn";
-
-  return date.toLocaleString("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  return date ? deadlineFormatter.format(date) : "Chưa có thời hạn";
 }
 
-function getDeadlineStatus(value) {
+function getDeadlineStatus(value, now) {
   const date = parseDashboardDate(value);
 
   if (!date) return "";
 
-  const hours = (date.getTime() - Date.now()) / 3600000;
+  const hours = (date.getTime() - now) / 3600000;
 
   if (hours < 0) return "expired";
+
   if (hours < 24) return "urgent";
+
   if (hours < 72) return "soon";
 
   return "normal";
 }
 
-function getGreeting() {
-  const hour = new Date().getHours();
+function getGreeting(now) {
+  const hour = new Date(now).getHours();
 
   if (hour < 12) return "Chào buổi sáng";
+
   if (hour < 18) return "Chào buổi chiều";
 
   return "Chào buổi tối";
 }
 
-function ClassroomCard({ classroom }) {
+function useMinuteClock() {
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+    }, 60_000);
+
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return now;
+}
+
+function useClassroomPrefetch(userId, token) {
+  const queryClient = useQueryClient();
+
+  const timerRef = useRef(null);
+
+  const cancelPrefetch = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+
+      timerRef.current = null;
+    }
+  }, []);
+
+  const schedulePrefetch = useCallback(
+    (classroomId) => {
+      cancelPrefetch();
+
+      if (!userId || !token || !classroomId) {
+        return;
+      }
+
+      if (navigator.connection?.saveData) {
+        return;
+      }
+
+      const id = String(classroomId);
+
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+
+        // không tải trước nhiều lớp cùng lúc
+        if (
+          queryClient.isFetching({
+            queryKey: ["classroom-detail", userId],
+          }) > 0
+        ) {
+          return;
+        }
+
+        void queryClient.prefetchQuery({
+          // cùng query key với ClassDetail
+          queryKey: ["classroom-detail", userId, id],
+
+          staleTime: 60_000,
+
+          gcTime: 300_000,
+
+          retry: false,
+
+          queryFn: async ({ signal }) => {
+            const response = await fetch(
+              `${API_BASE_URL}/api/classroom/${encodeURIComponent(id)}`,
+              {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                },
+
+                signal,
+              },
+            );
+
+            if (!response.ok) {
+              throw new Error("Không thể tải trước dữ liệu lớp học.");
+            }
+
+            const data = await response.json();
+
+            if (!data?.id) {
+              throw new Error("Dữ liệu lớp học không hợp lệ.");
+            }
+
+            return data;
+          },
+        });
+      }, PREFETCH_DELAY);
+    },
+
+    [userId, token, queryClient, cancelPrefetch],
+  );
+
+  useEffect(() => {
+    return cancelPrefetch;
+  }, [userId, token, cancelPrefetch]);
+
+  return {
+    schedulePrefetch,
+    cancelPrefetch,
+  };
+}
+
+const ClassroomCard = memo(function ClassroomCard({
+  classroom,
+  schedulePrefetch,
+  cancelPrefetch,
+}) {
   const isTeacher = classroom.role?.toLowerCase() === "teacher";
+
+  const path = `/class/${classroom.id}`;
+
+  const linkEvents = {
+    onPointerEnter: (event) => {
+      if (event.pointerType === "mouse" || event.pointerType === "pen") {
+        schedulePrefetch(classroom.id);
+      }
+    },
+
+    onPointerLeave: cancelPrefetch,
+
+    onFocus: (event) => {
+      if (event.currentTarget.matches(":focus-visible")) {
+        schedulePrefetch(classroom.id);
+      }
+    },
+
+    onBlur: cancelPrefetch,
+
+    onClick: cancelPrefetch,
+  };
 
   return (
     <article className="classroom-card">
@@ -105,7 +260,7 @@ function ClassroomCard({ classroom }) {
       </div>
 
       <div className="classroom-body">
-        <Link to={`/class/${classroom.id}`} className="classroom-name">
+        <Link to={path} className="classroom-name" {...linkEvents}>
           {classroom.name}
         </Link>
 
@@ -117,16 +272,16 @@ function ClassroomCard({ classroom }) {
       </div>
 
       <div className="classroom-footer">
-        <Link to={`/class/${classroom.id}`} className="classroom-link">
+        <Link to={path} className="classroom-link" {...linkEvents}>
           Vào lớp học
           <ArrowRight size={15} strokeWidth={1.7} />
         </Link>
       </div>
     </article>
   );
-}
+});
 
-function ActivityItem({ item }) {
+const ActivityItem = memo(function ActivityItem({ item, now }) {
   const Icon = item.type === "assignment" ? FileText : Megaphone;
 
   return (
@@ -140,6 +295,7 @@ function ActivityItem({ item }) {
 
         <h4>
           {item.type === "assignment" && "Bài tập: "}
+
           {item.title}
         </h4>
 
@@ -151,14 +307,14 @@ function ActivityItem({ item }) {
           </p>
         )}
 
-        <span className="activity-time">{timeAgo(item.createdAt)}</span>
+        <span className="activity-time">{timeAgo(item.createdAt, now)}</span>
       </div>
     </div>
   );
-}
+});
 
-function DeadlineItem({ assignment }) {
-  const status = getDeadlineStatus(assignment.dueDate);
+const DeadlineItem = memo(function DeadlineItem({ assignment, now }) {
+  const status = getDeadlineStatus(assignment.dueDate, now);
 
   return (
     <div className={`deadline-item ${status}`}>
@@ -177,22 +333,32 @@ function DeadlineItem({ assignment }) {
       </div>
     </div>
   );
-}
+});
 
 export default function Home() {
-  const { user } = useContext(AuthContext);
+  const { user, token } = useContext(AuthContext);
+
+  const authToken = token || localStorage.getItem("token");
 
   const { data, isLoading, isError, isFetching, refetch } = useDashboard();
 
-  const myClasses = data?.classrooms ?? [];
+  const { schedulePrefetch, cancelPrefetch } = useClassroomPrefetch(
+    user?.id,
+    authToken,
+  );
 
-  const feedItems = getDashboardActivities(data);
+  const now = useMinuteClock();
 
-  const deadlines = getDashboardDeadlines(data, 5);
+  const myClasses = data?.classrooms ?? EMPTY_LIST;
+
+  const feedItems = useMemo(
+    () => getDashboardActivities(data).slice(0, 4),
+    [data],
+  );
+
+  const deadlines = useMemo(() => getDashboardDeadlines(data, 5), [data, now]);
 
   const loading = isLoading;
-
-  const loadingActivity = isLoading;
 
   const error = isError && !data ? "Không thể tải dữ liệu trang chủ." : "";
 
@@ -213,21 +379,14 @@ export default function Home() {
           <h1>Trang chủ</h1>
 
           <p>
-            {getGreeting()}, {userName}.
+            {getGreeting(now)}, {userName}.
           </p>
         </div>
 
         <div className="page-date">
           <Calendar size={16} strokeWidth={1.7} />
 
-          <span>
-            {new Date().toLocaleDateString("vi-VN", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-          </span>
+          <span>{pageDateFormatter.format(now)}</span>
         </div>
       </header>
 
@@ -300,7 +459,12 @@ export default function Home() {
           ) : (
             <div className="classrooms-grid">
               {myClasses.map((classroom) => (
-                <ClassroomCard key={classroom.id} classroom={classroom} />
+                <ClassroomCard
+                  key={classroom.id}
+                  classroom={classroom}
+                  schedulePrefetch={schedulePrefetch}
+                  cancelPrefetch={cancelPrefetch}
+                />
               ))}
             </div>
           )}
@@ -320,7 +484,7 @@ export default function Home() {
             </div>
 
             <div className="panel-body">
-              {loadingActivity ? (
+              {loading ? (
                 <p className="panel-empty">Đang tải thông báo...</p>
               ) : (
                 <>
@@ -340,10 +504,11 @@ export default function Home() {
                     <p className="panel-empty">Chưa có thông báo mới.</p>
                   )}
 
-                  {feedItems.slice(0, 4).map((item) => (
+                  {feedItems.map((item) => (
                     <ActivityItem
                       key={`${item.classId}-${item.type}-${item.id}`}
                       item={item}
+                      now={now}
                     />
                   ))}
                 </>
@@ -360,7 +525,7 @@ export default function Home() {
             </div>
 
             <div className="panel-body">
-              {loadingActivity ? (
+              {loading ? (
                 <p className="panel-empty">Đang tải bài tập...</p>
               ) : (
                 <>
@@ -384,6 +549,7 @@ export default function Home() {
                     <DeadlineItem
                       key={`${assignment.classId}-${assignment.id}`}
                       assignment={assignment}
+                      now={now}
                     />
                   ))}
                 </>
