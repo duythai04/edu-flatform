@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useContext } from "react";
+import { useState, useMemo, useContext } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, Link } from "react-router-dom";
 import {
   ArrowLeft,
-  BookOpen,
   ClipboardList,
   Users,
   Megaphone,
@@ -34,12 +34,104 @@ const tabs = [
   { id: "people", label: "Mọi người", icon: Users },
 ];
 
+const EMPTY_LIST = [];
+
+const classroomKeys = {
+  detail: (userId, classroomId) => ["classroom-detail", userId, classroomId],
+
+  announcements: (userId, classroomId) => [
+    "classroom-announcements",
+    userId,
+    classroomId,
+  ],
+};
+
+const queryOptions = {
+  staleTime: 60_000,
+  gcTime: 300_000,
+  retry: false,
+  refetchOnWindowFocus: false,
+};
+
+async function fetchJson(path, token, signal) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    signal,
+  });
+
+  if (response.status === 401) {
+    throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error("Không tìm thấy dữ liệu hoặc bạn không có quyền truy cập.");
+  }
+
+  if (!response.ok) {
+    throw new Error("Không thể tải dữ liệu. Vui lòng thử lại.");
+  }
+
+  return response.json();
+}
+
+function useClassroomDetail(userId, classroomId, token) {
+  return useQuery({
+    ...queryOptions,
+
+    queryKey: classroomKeys.detail(userId, classroomId),
+
+    enabled: Boolean(userId && classroomId && token),
+
+    queryFn: async ({ signal }) => {
+      const data = await fetchJson(
+        `/api/classroom/${classroomId}`,
+        token,
+        signal,
+      );
+
+      if (!data || !data.id) {
+        throw new Error("Dữ liệu lớp học không hợp lệ.");
+      }
+
+      return data;
+    },
+  });
+}
+
+function useClassroomAnnouncements(userId, classroomId, token, enabled) {
+  return useQuery({
+    ...queryOptions,
+
+    queryKey: classroomKeys.announcements(userId, classroomId),
+
+    enabled: Boolean(userId && classroomId && token && enabled),
+
+    queryFn: async ({ signal }) => {
+      const data = await fetchJson(
+        `/api/announcement/class/${classroomId}`,
+        token,
+        signal,
+      );
+
+      if (!Array.isArray(data)) {
+        throw new Error("Dữ liệu thông báo không hợp lệ.");
+      }
+
+      return data;
+    },
+  });
+}
+
 function formatDate(value) {
   if (!value) return "Chưa xác định";
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return "Chưa xác định";
+  if (Number.isNaN(date.getTime())) {
+    return "Chưa xác định";
+  }
 
   return date.toLocaleDateString("vi-VN");
 }
@@ -51,11 +143,13 @@ function SubmissionBadge({ status }) {
       label: "Đã nộp",
       className: "badge-submitted",
     },
+
     late: {
       icon: AlertCircle,
       label: "Nộp muộn",
       className: "badge-late",
     },
+
     missing: {
       icon: Clock,
       label: "Chưa nộp",
@@ -64,11 +158,13 @@ function SubmissionBadge({ status }) {
   };
 
   const item = statuses[status] || statuses.missing;
+
   const Icon = item.icon;
 
   return (
     <span className={`submission-badge ${item.className}`}>
       <Icon size={14} strokeWidth={1.7} />
+
       {item.label}
     </span>
   );
@@ -80,6 +176,7 @@ function ClassroomHeader({ classData, isTeacher }) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(classData.classCode);
+
       setCopyMessage("Đã sao chép");
     } catch {
       setCopyMessage("Không thể sao chép");
@@ -149,6 +246,7 @@ function ClassroomHeader({ classData, isTeacher }) {
     </header>
   );
 }
+
 function AnnouncementComposer({ classroomId, headers, onAnnouncementPosted }) {
   const [content, setContent] = useState("");
   const [posting, setPosting] = useState(false);
@@ -166,6 +264,7 @@ function AnnouncementComposer({ classroomId, headers, onAnnouncementPosted }) {
       const response = await safeFetch(`${API_BASE_URL}/api/announcement`, {
         method: "POST",
         headers,
+
         body: JSON.stringify({
           title: "Thông báo lớp",
           content: content.trim(),
@@ -179,6 +278,7 @@ function AnnouncementComposer({ classroomId, headers, onAnnouncementPosted }) {
       }
 
       await onAnnouncementPosted(response.data);
+
       setContent("");
     } catch {
       setError("Đã xảy ra lỗi khi đăng thông báo.");
@@ -230,50 +330,16 @@ function AnnouncementComposer({ classroomId, headers, onAnnouncementPosted }) {
   );
 }
 
-function FeedItem({ item, type, classroomId, teacherName, token }) {
+function FeedItem({ item, type, classroomId, teacherName }) {
   const [openComments, setOpenComments] = useState(false);
-  const [commentCount, setCommentCount] = useState(0);
+
+  const [loadedCount, setCommentCount] = useState(null);
+
+  const commentCount = loadedCount ?? item.commentCount ?? null;
 
   const isAssignment = type === "assignment";
+
   const Icon = isAssignment ? ClipboardList : Megaphone;
-
-  useEffect(() => {
-    if (!token || !classroomId || !item.id) return;
-
-    let active = true;
-
-    const fetchCommentCount = async () => {
-      const params = new URLSearchParams({
-        [isAssignment ? "assignmentId" : "announcementId"]: item.id,
-      });
-
-      const response = await safeFetch(
-        `${API_BASE_URL}/api/classrooms/${classroomId}/comments?${params}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      if (!active || !response.ok || !Array.isArray(response.data)) {
-        return;
-      }
-
-      const total = response.data.reduce(
-        (sum, comment) => sum + 1 + (comment.replies?.length || 0),
-        0,
-      );
-
-      setCommentCount(total);
-    };
-
-    fetchCommentCount();
-
-    return () => {
-      active = false;
-    };
-  }, [classroomId, item.id, isAssignment, token]);
 
   return (
     <article className="feed-item">
@@ -287,7 +353,9 @@ function FeedItem({ item, type, classroomId, teacherName, token }) {
 
           <span>
             {isAssignment ? "Bài tập" : "Thông báo"}
+
             {" · "}
+
             {formatDate(item.createdAt)}
           </span>
         </div>
@@ -310,6 +378,7 @@ function FeedItem({ item, type, classroomId, teacherName, token }) {
         ) : (
           <>
             {item.title && <h3>{item.title}</h3>}
+
             <p>{item.content}</p>
           </>
         )}
@@ -320,7 +389,7 @@ function FeedItem({ item, type, classroomId, teacherName, token }) {
           type="button"
           className="comment-button"
           aria-expanded={openComments}
-          onClick={() => setOpenComments((prev) => !prev)}
+          onClick={() => setOpenComments((previous) => !previous)}
         >
           <MessageSquare size={15} strokeWidth={1.7} />
 
@@ -328,7 +397,9 @@ function FeedItem({ item, type, classroomId, teacherName, token }) {
             ? "Ẩn nhận xét"
             : commentCount > 0
               ? `${commentCount} nhận xét`
-              : "Thêm nhận xét"}
+              : commentCount === 0
+                ? "Thêm nhận xét"
+                : "Nhận xét"}
         </button>
       </div>
 
@@ -352,23 +423,36 @@ function Stream({
   classroomId,
   isTeacher,
   headers,
-  token,
+  announcementsLoading,
+  announcementsError,
+  onRetryAnnouncements,
   onAnnouncementPosted,
 }) {
-  const assignments = classData.assignments || [];
+  const assignments = classData.assignments ?? EMPTY_LIST;
 
-  const items = [
-    ...announcements.map((item) => ({
-      ...item,
-      type: "announcement",
-    })),
-    ...assignments.map((item) => ({
-      ...item,
-      type: "assignment",
-    })),
-  ].sort(
-    (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0),
+  const items = useMemo(
+    () =>
+      [
+        ...announcements.map((item) => ({
+          ...item,
+          type: "announcement",
+        })),
+
+        ...assignments.map((item) => ({
+          ...item,
+          type: "assignment",
+        })),
+      ].sort(
+        (a, b) =>
+          (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0),
+      ),
+    [announcements, assignments],
   );
+
+  const upcoming = assignments
+    .filter((item) => new Date(item.dueDate) > new Date())
+    .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
+    .slice(0, 3);
 
   return (
     <div className="stream-layout">
@@ -383,12 +467,34 @@ function Stream({
 
         <div className="section-heading">
           <h2>Bảng tin lớp học</h2>
+
           <span>{items.length} bài đăng</span>
         </div>
 
-        {items.length === 0 ? (
+        {announcementsLoading && (
+          <p className="panel-empty" role="status">
+            Đang tải thông báo...
+          </p>
+        )}
+
+        {announcementsError && (
+          <div className="page-error" role="alert">
+            Không thể cập nhật thông báo.
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onRetryAnnouncements}
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
+        {items.length === 0 && !announcementsLoading && !announcementsError && (
           <div className="empty-state">Chưa có thông báo hoặc bài tập nào.</div>
-        ) : (
+        )}
+
+        {items.length > 0 && (
           <div className="feed-list">
             {items.map((item) => (
               <FeedItem
@@ -397,7 +503,6 @@ function Stream({
                 type={item.type}
                 classroomId={classroomId}
                 teacherName={classData.teacherName}
-                token={token}
               />
             ))}
           </div>
@@ -412,15 +517,19 @@ function Stream({
 
           <dl className="information-list">
             <dt>Tên lớp</dt>
+
             <dd>{classData.name}</dd>
 
             <dt>Giáo viên phụ trách</dt>
+
             <dd>{classData.teacherName || "Chưa xác định"}</dd>
 
             <dt>Số học sinh</dt>
+
             <dd>{classData.studentCount ?? classData.students?.length ?? 0}</dd>
 
             <dt>Số bài tập</dt>
+
             <dd>{assignments.length}</dd>
           </dl>
         </section>
@@ -431,24 +540,21 @@ function Stream({
           </div>
 
           <div className="upcoming-list">
-            {assignments
-              .filter((item) => new Date(item.dueDate) > new Date())
-              .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
-              .slice(0, 3)
-              .map((item) => (
-                <Link
-                  key={item.id}
-                  to={`/assignment/${item.id}`}
-                  className="upcoming-item"
-                >
-                  <strong>{item.title}</strong>
-                  <span>Hạn nộp: {formatDate(item.dueDate)}</span>
-                </Link>
-              ))}
+            {upcoming.map((item) => (
+              <Link
+                key={item.id}
+                to={`/assignment/${item.id}`}
+                className="upcoming-item"
+              >
+                <strong>{item.title}</strong>
 
-            {!assignments.some(
-              (item) => new Date(item.dueDate) > new Date(),
-            ) && <p className="panel-empty">Không có bài tập sắp đến hạn.</p>}
+                <span>Hạn nộp: {formatDate(item.dueDate)}</span>
+              </Link>
+            ))}
+
+            {upcoming.length === 0 && (
+              <p className="panel-empty">Không có bài tập sắp đến hạn.</p>
+            )}
           </div>
         </section>
       </aside>
@@ -456,12 +562,20 @@ function Stream({
   );
 }
 
-function Classwork({ assignments, isTeacher, onCreate, onEdit, onDelete }) {
+function Classwork({
+  assignments,
+  isTeacher,
+  deletingId,
+  onCreate,
+  onEdit,
+  onDelete,
+}) {
   return (
     <section className="classwork-section">
       <div className="section-heading">
         <div>
           <h2>Danh sách bài tập</h2>
+
           <p>{assignments.length} bài tập</p>
         </div>
 
@@ -481,7 +595,9 @@ function Classwork({ assignments, isTeacher, onCreate, onEdit, onDelete }) {
             <thead>
               <tr>
                 <th>Tên bài tập</th>
+
                 <th>Hạn nộp</th>
+
                 <th>{isTeacher ? "Thao tác" : "Trạng thái"}</th>
               </tr>
             </thead>
@@ -495,6 +611,7 @@ function Classwork({ assignments, isTeacher, onCreate, onEdit, onDelete }) {
                       className="assignment-name"
                     >
                       <ClipboardList size={18} strokeWidth={1.7} />
+
                       <span>{assignment.title}</span>
                     </Link>
                   </td>
@@ -518,6 +635,7 @@ function Classwork({ assignments, isTeacher, onCreate, onEdit, onDelete }) {
                           className="delete-button"
                           title="Xóa bài tập"
                           aria-label="Xóa bài tập"
+                          disabled={Boolean(deletingId)}
                           onClick={() => onDelete(assignment.id)}
                         >
                           <Trash2 size={16} />
@@ -547,6 +665,7 @@ function PersonRow({ name, role, isCurrentUser }) {
       <div className="person-info">
         <strong>
           {name || "Người dùng"}
+
           {isCurrentUser && <span> (Bạn)</span>}
         </strong>
 
@@ -557,7 +676,7 @@ function PersonRow({ name, role, isCurrentUser }) {
 }
 
 function People({ classData, currentUserId, isTeacher }) {
-  const students = classData.students || [];
+  const students = classData.students ?? EMPTY_LIST;
 
   return (
     <section className="people-section">
@@ -574,12 +693,17 @@ function People({ classData, currentUserId, isTeacher }) {
       <div className="people-group">
         <div className="section-heading">
           <h2>{isTeacher ? "Học sinh" : "Bạn cùng lớp"}</h2>
+
           <span>{classData.studentCount ?? students.length} học sinh</span>
         </div>
 
         <div className="people-list">
           {students.length === 0 ? (
-            <p className="panel-empty">Chưa có học sinh.</p>
+            <p className="panel-empty">
+              {classData.studentCount > 0
+                ? "Danh sách học sinh chưa được cung cấp."
+                : "Chưa có học sinh."}
+            </p>
           ) : (
             students.map((student) => (
               <PersonRow
@@ -596,99 +720,144 @@ function People({ classData, currentUserId, isTeacher }) {
   );
 }
 
-export default function ClassDetail() {
-  const { id } = useParams();
-  const { user, token } = useContext(AuthContext);
+function ClassDetailContent({ id, user, token }) {
+  const queryClient = useQueryClient();
 
-  const authToken = token || localStorage.getItem("token");
+  const userId = user.id;
 
-  const isTeacher = (user?.role || user?.Role)?.toLowerCase() === "teacher";
+  const isTeacher = (user.role || user.Role)?.toLowerCase() === "teacher";
 
-  const [classData, setClassData] = useState(null);
-  const [announcements, setAnnouncements] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState("stream");
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
   const [selectedAssignment, setSelectedAssignment] = useState(null);
+
+  const [deletingId, setDeletingId] = useState(null);
+
+  const [actionError, setActionError] = useState("");
+
+  const detailQuery = useClassroomDetail(userId, id, token);
+
+  const announcementsQuery = useClassroomAnnouncements(
+    userId,
+    id,
+    token,
+    activeTab === "stream",
+  );
+
+  const classData = detailQuery.data;
+
+  const announcements = announcementsQuery.data ?? EMPTY_LIST;
+
+  const detailKey = classroomKeys.detail(userId, id);
+
+  const announcementsKey = classroomKeys.announcements(userId, id);
 
   const headers = {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${authToken}`,
+    Authorization: `Bearer ${token}`,
   };
 
-  const fetchData = useCallback(async () => {
-    if (!authToken) {
-      setClassData(null);
-      setError("Vui lòng đăng nhập.");
-      setLoading(false);
-      return;
+  const refreshDashboard = () =>
+    queryClient.invalidateQueries({
+      queryKey: ["dashboard", userId],
+      exact: true,
+    });
+
+  const refreshAssignments = () => {
+    void refreshDashboard();
+
+    return queryClient.invalidateQueries({
+      queryKey: detailKey,
+      exact: true,
+    });
+  };
+
+  const refreshAnnouncements = async (announcement) => {
+    await queryClient.cancelQueries({
+      queryKey: announcementsKey,
+      exact: true,
+    });
+
+    if (announcement?.id && typeof announcement.content === "string") {
+      queryClient.setQueryData(
+        announcementsKey,
+
+        (previous) =>
+          Array.isArray(previous)
+            ? [
+                announcement,
+
+                ...previous.filter((item) => item.id !== announcement.id),
+              ]
+            : previous,
+      );
     }
 
-    const authHeaders = {
-      Authorization: `Bearer ${authToken}`,
-    };
+    void refreshDashboard();
 
-    try {
-      const [classResponse, announcementResponse] = await Promise.all([
-        safeFetch(`${API_BASE_URL}/api/classroom/${id}`, {
-          headers: authHeaders,
-        }),
-        safeFetch(`${API_BASE_URL}/api/announcement/class/${id}`, {
-          headers: authHeaders,
-        }),
-      ]);
-
-      if (!classResponse.ok || !classResponse.data) {
-        setClassData(null);
-        setError("Không thể tải lớp học.");
-        return;
-      }
-
-      setClassData(classResponse.data);
-
-      if (announcementResponse.ok && Array.isArray(announcementResponse.data)) {
-        setAnnouncements(announcementResponse.data);
-        setError("");
-      } else {
-        setAnnouncements([]);
-        setError("Không thể tải thông báo của lớp học.");
-      }
-    } catch (error) {
-      console.error("classroom:", error);
-      setError("Đã xảy ra lỗi khi tải dữ liệu.");
-    } finally {
-      setLoading(false);
-    }
-  }, [id, authToken]);
-
-  useEffect(() => {
-    setLoading(true);
-    fetchData();
-  }, [fetchData]);
+    void queryClient.invalidateQueries({
+      queryKey: announcementsKey,
+      exact: true,
+    });
+  };
 
   const handleDeleteAssignment = async (assignmentId) => {
-    if (!window.confirm("Bạn có chắc muốn xóa bài tập này?")) {
+    if (deletingId || !window.confirm("Bạn có chắc muốn xóa bài tập này?")) {
       return;
     }
 
-    const response = await safeFetch(
-      `${API_BASE_URL}/api/assignment/${assignmentId}`,
-      {
-        method: "DELETE",
-        headers,
-      },
-    );
+    setDeletingId(assignmentId);
+    setActionError("");
 
-    if (response.ok) {
-      fetchData();
-    } else {
-      setError("Không thể xóa bài tập.");
+    try {
+      const response = await safeFetch(
+        `${API_BASE_URL}/api/assignment/${assignmentId}`,
+        {
+          method: "DELETE",
+          headers,
+        },
+      );
+
+      if (!response.ok) {
+        const message =
+          typeof response.data === "string"
+            ? response.data
+            : response.data?.message;
+
+        throw new Error(message || "Không thể xóa bài tập.");
+      }
+
+      await queryClient.cancelQueries({
+        queryKey: detailKey,
+        exact: true,
+      });
+
+      queryClient.setQueryData(
+        detailKey,
+
+        (previous) =>
+          previous
+            ? {
+                ...previous,
+
+                assignments: (previous.assignments ?? EMPTY_LIST).filter(
+                  (item) => item.id !== assignmentId,
+                ),
+              }
+            : previous,
+      );
+
+      void refreshAssignments();
+    } catch (error) {
+      setActionError(error.message || "Không thể xóa bài tập.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
-  if (loading) {
+  if (detailQuery.isLoading) {
     return (
       <div className="class-detail-page">
         <div className="empty-state">Đang tải lớp học...</div>
@@ -701,8 +870,18 @@ export default function ClassDetail() {
       <div className="class-detail-page">
         <div className="empty-state">
           <AlertCircle size={28} strokeWidth={1.5} />
+
           <h2>Không thể tải lớp học</h2>
-          <p>{error}</p>
+
+          <p>{detailQuery.error?.message || "Không thể tải lớp học."}</p>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => detailQuery.refetch()}
+          >
+            Thử lại
+          </button>
 
           <Link to="/" className="secondary-button">
             Quay lại trang chủ
@@ -726,14 +905,28 @@ export default function ClassDetail() {
             onClick={() => setActiveTab(id)}
           >
             <Icon size={17} strokeWidth={1.7} />
+
             {label}
           </button>
         ))}
       </nav>
 
-      {error && (
+      {actionError && (
         <p className="page-error" role="alert">
-          {error}
+          {actionError}
+        </p>
+      )}
+
+      {detailQuery.isError && (
+        <p className="page-error" role="alert">
+          Không thể cập nhật lớp học. Đang hiển thị dữ liệu đã lưu.
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => detailQuery.refetch()}
+          >
+            Thử lại
+          </button>
         </p>
       )}
 
@@ -746,21 +939,18 @@ export default function ClassDetail() {
             classroomId={id}
             isTeacher={isTeacher}
             headers={headers}
-            token={authToken}
-            onAnnouncementPosted={async (announcement) => {
-              if (announcement?.id) {
-                setAnnouncements((prev) => [announcement, ...prev]);
-              } else {
-                await fetchData();
-              }
-            }}
+            announcementsLoading={announcementsQuery.isLoading}
+            announcementsError={announcementsQuery.isError}
+            onRetryAnnouncements={() => announcementsQuery.refetch()}
+            onAnnouncementPosted={refreshAnnouncements}
           />
         )}
 
         {activeTab === "classwork" && (
           <Classwork
-            assignments={classData.assignments || []}
+            assignments={classData.assignments ?? EMPTY_LIST}
             isTeacher={isTeacher}
+            deletingId={deletingId}
             onCreate={() => setIsCreateModalOpen(true)}
             onEdit={setSelectedAssignment}
             onDelete={handleDeleteAssignment}
@@ -770,7 +960,7 @@ export default function ClassDetail() {
         {activeTab === "people" && (
           <People
             classData={classData}
-            currentUserId={user?.id}
+            currentUserId={userId}
             isTeacher={isTeacher}
           />
         )}
@@ -781,7 +971,7 @@ export default function ClassDetail() {
           isOpen={isCreateModalOpen}
           onClose={() => setIsCreateModalOpen(false)}
           classroomId={id}
-          onRefresh={fetchData}
+          onRefresh={refreshAssignments}
         />
       )}
 
@@ -790,9 +980,42 @@ export default function ClassDetail() {
           isOpen={true}
           onClose={() => setSelectedAssignment(null)}
           assignment={selectedAssignment}
-          onRefresh={fetchData}
+          onRefresh={refreshAssignments}
         />
       )}
     </div>
+  );
+}
+
+export default function ClassDetail() {
+  const { id } = useParams();
+
+  const { user, token } = useContext(AuthContext);
+
+  const authToken = token || localStorage.getItem("token");
+
+  if (!user?.id || !authToken || !id) {
+    return (
+      <div className="class-detail-page">
+        <div className="empty-state">
+          <h2>Không thể mở lớp học</h2>
+
+          <p>Vui lòng đăng nhập hoặc kiểm tra đường dẫn lớp học.</p>
+
+          <Link to="/" className="secondary-button">
+            Quay lại trang chủ
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ClassDetailContent
+      key={`${user.id}:${id}`}
+      id={id}
+      user={user}
+      token={authToken}
+    />
   );
 }
