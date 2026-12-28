@@ -34,10 +34,19 @@ builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.WriteIndented = true;
 });
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var connectionString = builder.Configuration
+    .GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "DefaultConnection is missing."
+    );
+
+var serverVersion = builder.Environment.IsDevelopment()
+    ? new MySqlServerVersion(new Version(8, 0, 46))
+    : new MySqlServerVersion(new Version(8, 4, 13));
+
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
-    options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
+    options.UseMySql(connectionString, serverVersion);
 });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
