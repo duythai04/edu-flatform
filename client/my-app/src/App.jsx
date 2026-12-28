@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from "react";
+import { useContext, useEffect, useState } from "react";
+
 import {
   BrowserRouter as Router,
   Routes,
   Route,
   Navigate,
 } from "react-router-dom";
+
+import { AuthContext } from "./contexts/AuthContext";
 
 import Navbar from "./components/Common/Navbar/Navbar";
 import Sidebar from "./components/Common/Sidebar/Sidebar";
@@ -20,43 +23,29 @@ import NotificationPage from "./pages/NotificationPage/NotificationPage";
 
 import "./App.css";
 
-function App() {
-  const [token, setToken] = useState(localStorage.getItem("token"));
-  const [isSidebarOpen, setSidebarOpen] = useState(window.innerWidth > 1024);
+function AppLayout() {
+  const { logout } = useContext(AuthContext);
+
+  const [isSidebarOpen, setSidebarOpen] = useState(
+    () => window.innerWidth > 1024,
+  );
 
   useEffect(() => {
-    const handleStorageChange = () => {
-      setToken(localStorage.getItem("token"));
-    };
-    window.addEventListener("storage", handleStorageChange);
+    const mediaQuery = window.matchMedia("(min-width: 1025px)");
 
-    const handleResize = () => {
-      if (window.innerWidth <= 1024) {
-        setSidebarOpen(false);
-      } else {
-        setSidebarOpen(true);
-      }
+    const handleChange = (event) => {
+      setSidebarOpen(event.matches);
     };
-    window.addEventListener("resize", handleResize);
+
+    mediaQuery.addEventListener("change", handleChange);
 
     return () => {
-      window.removeEventListener("storage", handleStorageChange);
-      window.removeEventListener("resize", handleResize);
+      mediaQuery.removeEventListener("change", handleChange);
     };
   }, []);
 
-  const handleLoginSuccess = (newToken) => {
-    localStorage.setItem("token", newToken);
-    setToken(newToken);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    setToken(null);
-  };
-
   const toggleSidebar = () => {
-    setSidebarOpen(!isSidebarOpen);
+    setSidebarOpen((previous) => !previous);
   };
 
   const closeSidebar = () => {
@@ -65,15 +54,17 @@ function App() {
     }
   };
 
-  const AppLayout = () => (
+  return (
     <div className="app-layout">
       <Navbar
         onToggleSidebar={toggleSidebar}
         isSidebarOpen={isSidebarOpen}
-        onLogout={handleLogout}
+        onLogout={logout}
       />
+
       <div className="app-container">
         <Sidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
+
         <main
           className={`main-content ${
             isSidebarOpen ? "sidebar-open" : "sidebar-closed"
@@ -82,22 +73,33 @@ function App() {
           <div className="page-container">
             <Routes>
               <Route path="/" element={<Home />} />
+
               <Route path="/create-class" element={<CreateClass />} />
+
               <Route path="/join-class" element={<JoinClass />} />
+
               <Route path="/class/:id" element={<ClassroomDetail />} />
+
               <Route path="/assignment/:id" element={<AssignmentDetail />} />
+
               <Route path="/notifications" element={<NotificationPage />} />
+
               <Route
                 path="/assignment/:id/submissions"
                 element={<SubmissionList />}
               />
-              <Route path="*" element={<Navigate to="/" />} />
+
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>
         </main>
       </div>
     </div>
   );
+}
+
+function App() {
+  const { token, user, login } = useContext(AuthContext);
 
   return (
     <Router>
@@ -106,15 +108,22 @@ function App() {
           path="/auth"
           element={
             token ? (
-              <Navigate to="/" />
+              <Navigate to="/" replace />
             ) : (
-              <AuthMain onLoginSuccess={handleLoginSuccess} />
+              <AuthMain onLoginSuccess={login} />
             )
           }
         />
+
         <Route
           path="*"
-          element={token ? <AppLayout /> : <Navigate to="/auth" />}
+          element={
+            token && user ? (
+              <AppLayout key={user.id} />
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
         />
       </Routes>
     </Router>

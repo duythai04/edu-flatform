@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bell,
@@ -9,8 +9,15 @@ import {
   ChevronRight,
 } from "lucide-react";
 
-import { API_BASE_URL } from "../../config/api";
-import { safeFetch } from "../../config/fetchHelper";
+import { AuthContext } from "../../contexts/AuthContext";
+import { useDashboard } from "../../hooks/useDashboard";
+
+import {
+  parseDashboardDate,
+  getDashboardActivities,
+  getLastReadTime,
+  markNotificationsRead,
+} from "../../utils/dashboardUtils";
 
 import "./NotificationPage.scss";
 
@@ -20,20 +27,8 @@ const filters = [
   { value: "assignment", label: "Bài tập" },
 ];
 
-function parseDate(value) {
-  if (!value) return null;
-
-  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
-    ? value
-    : `${value}Z`;
-
-  const date = new Date(normalized);
-
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
 function timeAgo(value) {
-  const date = parseDate(value);
+  const date = parseDashboardDate(value);
 
   if (!date) return "";
 
@@ -54,7 +49,7 @@ function timeAgo(value) {
 }
 
 function formatDeadline(value) {
-  const date = parseDate(value);
+  const date = parseDashboardDate(value);
 
   if (!date) return "";
 
@@ -73,6 +68,7 @@ function formatDeadline(value) {
 
 function NotificationItem({ item }) {
   const isAssignment = item.type === "assignment";
+
   const Icon = isAssignment ? FileText : Megaphone;
 
   const path = isAssignment
@@ -106,15 +102,12 @@ function NotificationItem({ item }) {
           {item.title}
         </h3>
 
-        {(item.content || item.description) && (
-          <p className="notification-preview">
-            {item.content || item.description}
-          </p>
-        )}
+        {item.preview && <p className="notification-preview">{item.preview}</p>}
 
         {isAssignment && item.dueDate && (
           <div className="notification-deadline">
             <Clock size={13} strokeWidth={1.7} />
+
             <span>{formatDeadline(item.dueDate)}</span>
           </div>
         )}
@@ -130,143 +123,53 @@ function NotificationItem({ item }) {
 }
 
 export default function NotificationPage() {
-  const [feedItems, setFeedItems] = useState([]);
-  const [filter, setFilter] = useState("all");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [partialError, setPartialError] = useState(false);
+  const { user } = useContext(AuthContext);
 
-  const token = localStorage.getItem("token");
+  const userId = user?.id;
+
+  const [filter, setFilter] = useState("all");
+
+  const [lastReadTime] = useState(() => getLastReadTime(userId));
+
+  const { data, isLoading, isError, isFetching, refetch } = useDashboard();
+
+  const activities = getDashboardActivities(data);
+
+  const feedItems = activities.map((item) => ({
+    ...item,
+    isUnread:
+      (parseDashboardDate(item.createdAt)?.getTime() ?? 0) > lastReadTime,
+  }));
+
+  const loading = isLoading;
+
+  const error =
+    isError && !data ? "Không thể tải thông báo. Vui lòng thử lại." : "";
+
+  const partialError = isError && Boolean(data);
 
   useEffect(() => {
-    let active = true;
+    if (!data || isError || !userId) return;
 
-    const fetchNotifications = async () => {
-      setLoading(true);
-      setError("");
-      setPartialError(false);
+    const items = getDashboardActivities(data);
 
-      try {
-        if (!token) {
-          setFeedItems([]);
-          setError("Vui lòng đăng nhập để xem thông báo.");
-          return;
-        }
+    const latestReadTime = items.reduce(
+      (latest, item) =>
+        Math.max(latest, parseDashboardDate(item.createdAt)?.getTime() ?? 0),
+      0,
+    );
 
-        const headers = {
-          Authorization: `Bearer ${token}`,
-        };
-
-        const lastRead = localStorage.getItem("lastReadNotifications");
-
-        const lastReadTime = parseDate(lastRead)?.getTime() || 0;
-        const readAt = new Date().toISOString();
-
-        const response = await safeFetch(`${API_BASE_URL}/api/classroom/my`, {
-          headers,
-        });
-
-        if (!active) return;
-
-        if (!response.ok || !Array.isArray(response.data)) {
-          setError("Không thể tải danh sách lớp học.");
-          return;
-        }
-
-        const classes = response.data.filter((cls) => cls.id);
-
-        const results = await Promise.all(
-          classes.map(async (cls) => {
-            const [announcements, assignments] = await Promise.all([
-              safeFetch(`${API_BASE_URL}/api/announcement/class/${cls.id}`, {
-                headers,
-              }),
-              safeFetch(
-                `${API_BASE_URL}/api/assignment/class/${cls.id}/upcoming`,
-                { headers },
-              ),
-            ]);
-
-            return {
-              classroom: cls,
-              announcements,
-              assignments,
-            };
-          }),
-        );
-
-        if (!active) return;
-
-        const items = [];
-        let hasError = false;
-
-        results.forEach(({ classroom, announcements, assignments }) => {
-          const sources = [
-            {
-              response: announcements,
-              type: "announcement",
-            },
-            {
-              response: assignments,
-              type: "assignment",
-            },
-          ];
-
-          sources.forEach(({ response, type }) => {
-            if (!response.ok || !Array.isArray(response.data)) {
-              hasError = true;
-              return;
-            }
-
-            response.data.forEach((item) => {
-              items.push({
-                ...item,
-                type,
-                classroomId: classroom.id,
-                className: classroom.name,
-                isUnread:
-                  (parseDate(item.createdAt)?.getTime() || 0) > lastReadTime,
-              });
-            });
-          });
-        });
-
-        items.sort(
-          (a, b) =>
-            (parseDate(b.createdAt)?.getTime() || 0) -
-            (parseDate(a.createdAt)?.getTime() || 0),
-        );
-
-        setFeedItems(items);
-        setPartialError(hasError);
-
-        if (!hasError) {
-          localStorage.setItem("lastReadNotifications", readAt);
-
-          window.dispatchEvent(new Event("notificationsRead"));
-        }
-      } catch (err) {
-        console.error("notifications:", err);
-
-        if (active) {
-          setError("Không thể tải thông báo. Vui lòng thử lại.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    fetchNotifications();
-
-    return () => {
-      active = false;
-    };
-  }, [token]);
+    if (latestReadTime > getLastReadTime(userId)) {
+      markNotificationsRead(userId, latestReadTime);
+    }
+  }, [data, isError, userId]);
 
   const counts = {
     all: feedItems.length,
+
     announcement: feedItems.filter((item) => item.type === "announcement")
       .length,
+
     assignment: feedItems.filter((item) => item.type === "assignment").length,
   };
 
@@ -318,7 +221,8 @@ export default function NotificationPage() {
 
         {partialError && (
           <p className="error-message" role="alert">
-            Một số thông báo chưa tải được.
+            Không thể cập nhật thông báo mới nhất. Đang hiển thị dữ liệu đã tải
+            trước đó.
           </p>
         )}
 
@@ -330,7 +234,17 @@ export default function NotificationPage() {
           ) : error ? (
             <div className="empty-state error-state">
               <h3>Không thể tải dữ liệu</h3>
+
               <p>{error}</p>
+
+              <button
+                type="button"
+                className="filter-button"
+                disabled={isFetching}
+                onClick={() => refetch()}
+              >
+                {isFetching ? "Đang tải lại..." : "Thử lại"}
+              </button>
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="empty-state">
@@ -342,9 +256,20 @@ export default function NotificationPage() {
 
               <p>
                 {partialError
-                  ? "Vui lòng tải lại trang để kiểm tra."
+                  ? "Vui lòng thử cập nhật lại dữ liệu."
                   : "Các thông báo mới sẽ xuất hiện tại đây."}
               </p>
+
+              {partialError && (
+                <button
+                  type="button"
+                  className="filter-button"
+                  disabled={isFetching}
+                  onClick={() => refetch()}
+                >
+                  {isFetching ? "Đang tải lại..." : "Thử lại"}
+                </button>
+              )}
             </div>
           ) : (
             filteredItems.map((item) => (

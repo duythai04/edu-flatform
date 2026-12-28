@@ -77,6 +77,7 @@ builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<ISubmissionService, SubmissionService>();
 builder.Services.AddScoped<ICommentService, CommentService>();
 builder.Services.AddScoped<IStorageService, SupabaseStorageService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
 
 
 var supabaseUrl = builder.Configuration["Supabase:Url"]?.Trim();

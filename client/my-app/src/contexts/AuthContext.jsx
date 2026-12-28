@@ -1,17 +1,29 @@
 import { createContext, useEffect, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 
+import { queryClient } from "../config/queryClient";
+
 export const AuthContext = createContext();
 
-const extractUserFromToken = (token) => {
+function extractUserFromToken(token) {
   if (!token) return null;
+
   try {
     const decoded = jwtDecode(token);
+
+    if (decoded.exp && decoded.exp * 1000 <= Date.now()) {
+      return null;
+    }
+
+    const id =
+      decoded[
+        "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"
+      ] || decoded.sub;
+
+    if (!id) return null;
+
     return {
-      id:
-        decoded[
-          "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"
-        ] || decoded.sub,
+      id,
       email:
         decoded[
           "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
@@ -22,50 +34,117 @@ const extractUserFromToken = (token) => {
         ] || decoded.role,
       exp: decoded.exp,
     };
-  } catch (e) {
-    console.error("Token không hợp lệ:", e);
+  } catch {
     return null;
   }
-};
+}
 
-export const AuthProvider = ({ children }) => {
-  const [token, setToken] = useState(() => localStorage.getItem("token"));
+function readSession() {
+  const token = localStorage.getItem("token");
+  const extracted = extractUserFromToken(token);
 
-  const [user, setUser] = useState(() => {
-    const savedToken = localStorage.getItem("token");
-    const extracted = extractUserFromToken(savedToken);
-    if (!extracted) return null;
-    return {
+  if (!extracted) {
+    return { token: null, user: null };
+  }
+
+  return {
+    token,
+    user: {
       ...extracted,
       fullName: localStorage.getItem("user_name") || "",
       role: extracted.role || localStorage.getItem("user_role") || "",
+    },
+  };
+}
+
+function clearSession() {
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
+  localStorage.removeItem("user_name");
+  localStorage.removeItem("user_role");
+}
+
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(readSession);
+
+  const { token, user } = session;
+
+  useEffect(() => {
+    function syncSession() {
+      const next = readSession();
+
+      if (next.token !== token) {
+        queryClient.clear();
+      }
+
+      setSession(next);
+    }
+
+    window.addEventListener("storage", syncSession);
+
+    return () => {
+      window.removeEventListener("storage", syncSession);
     };
-  });
+  }, [token]);
 
-  const getToken = () => token || localStorage.getItem("token");
+  useEffect(() => {
+    if (!user?.exp) return;
 
-  const login = (newToken, userData) => {
+    const remaining = user.exp * 1000 - Date.now();
+
+    const timer = window.setTimeout(
+      () => {
+        clearSession();
+        queryClient.clear();
+        setSession({ token: null, user: null });
+      },
+      Math.max(0, remaining),
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [user?.exp]);
+
+  const getToken = () => token;
+
+  const login = (newToken, userData = {}) => {
+    const extracted = extractUserFromToken(newToken);
+
+    if (!extracted) {
+      clearSession();
+      queryClient.clear();
+      setSession({ token: null, user: null });
+      return false;
+    }
+
+    const nextUser = {
+      ...extracted,
+      fullName: userData.fullName || localStorage.getItem("user_name") || "",
+      role: extracted.role || userData.role || "",
+    };
+
+    queryClient.clear();
+
+    localStorage.setItem("user", JSON.stringify(nextUser));
+    localStorage.setItem("user_name", nextUser.fullName);
+    localStorage.setItem("user_role", nextUser.role);
     localStorage.setItem("token", newToken);
-    localStorage.setItem("user", JSON.stringify(userData));
-    localStorage.setItem("user_name", userData.fullName || "");
-    localStorage.setItem("user_role", userData.role || "");
 
-    setToken(newToken);
-    setUser({
-      ...extractUserFromToken(newToken),
-      fullName: userData.fullName || "",
-      role: userData.role || extractUserFromToken(newToken)?.role || "",
+    setSession({
+      token: newToken,
+      user: nextUser,
     });
 
-    window.location.href = "/";
+    return true;
   };
 
   const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("user_name");
-    setToken(null);
-    setUser(null);
+    clearSession();
+    queryClient.clear();
+
+    setSession({
+      token: null,
+      user: null,
+    });
   };
 
   return (
@@ -73,4 +152,4 @@ export const AuthProvider = ({ children }) => {
       {children}
     </AuthContext.Provider>
   );
-};
+}

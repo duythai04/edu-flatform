@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext } from "react";
 import { Link } from "react-router-dom";
 import {
   Plus,
@@ -13,25 +13,18 @@ import {
 } from "lucide-react";
 
 import { AuthContext } from "../../contexts/AuthContext";
-import { API_BASE_URL } from "../../config/api";
-import { safeFetch } from "../../config/fetchHelper";
+import { useDashboard } from "../../hooks/useDashboard";
+
+import {
+  parseDashboardDate,
+  getDashboardActivities,
+  getDashboardDeadlines,
+} from "../../utils/dashboardUtils";
 
 import "./Home.scss";
 
-function parseDate(value) {
-  if (!value) return null;
-
-  const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
-    ? value
-    : `${value}Z`;
-
-  const date = new Date(normalized);
-
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
 function formatDate(value) {
-  const date = parseDate(value);
+  const date = parseDashboardDate(value);
 
   if (!date) return "";
 
@@ -43,7 +36,7 @@ function formatDate(value) {
 }
 
 function timeAgo(value) {
-  const date = parseDate(value);
+  const date = parseDashboardDate(value);
 
   if (!date) return "";
 
@@ -60,7 +53,7 @@ function timeAgo(value) {
 }
 
 function formatDeadline(value) {
-  const date = parseDate(value);
+  const date = parseDashboardDate(value);
 
   if (!date) return "Chưa có thời hạn";
 
@@ -74,7 +67,7 @@ function formatDeadline(value) {
 }
 
 function getDeadlineStatus(value) {
-  const date = parseDate(value);
+  const date = parseDashboardDate(value);
 
   if (!date) return "";
 
@@ -189,174 +182,29 @@ function DeadlineItem({ assignment }) {
 export default function Home() {
   const { user } = useContext(AuthContext);
 
-  const [myClasses, setMyClasses] = useState([]);
-  const [feedItems, setFeedItems] = useState([]);
-  const [deadlines, setDeadlines] = useState([]);
+  const { data, isLoading, isError, isFetching, refetch } = useDashboard();
 
-  const [loading, setLoading] = useState(true);
-  const [loadingActivity, setLoadingActivity] = useState(true);
-  const [error, setError] = useState("");
-  const [activityError, setActivityError] = useState(false);
+  const myClasses = data?.classrooms ?? [];
 
-  const token = localStorage.getItem("token");
+  const feedItems = getDashboardActivities(data);
 
-  const userName =
-    user?.fullName || localStorage.getItem("user_name") || "Người dùng";
+  const deadlines = getDashboardDeadlines(data, 5);
 
-  const isTeacher = (user?.role || user?.Role)?.toLowerCase() === "teacher";
+  const loading = isLoading;
 
-  useEffect(() => {
-    let active = true;
+  const loadingActivity = isLoading;
 
-    const fetchDashboard = async () => {
-      try {
-        if (!token) {
-          if (active) {
-            setMyClasses([]);
-            setFeedItems([]);
-            setDeadlines([]);
-            setError("");
-            setActivityError(false);
-          }
-          return;
-        }
+  const error = isError && !data ? "Không thể tải dữ liệu trang chủ." : "";
 
-        setLoading(true);
-        setLoadingActivity(true);
-        setError("");
-        setActivityError(false);
+  const activityError = isError && Boolean(data);
 
-        const headers = {
-          Authorization: `Bearer ${token}`,
-        };
+  const userName = user?.fullName || "Người dùng";
 
-        const response = await safeFetch(`${API_BASE_URL}/api/classroom/my`, {
-          headers,
-        });
+  const isTeacher = user?.role?.toLowerCase() === "teacher";
 
-        if (!active) return;
+  const classActionPath = isTeacher ? "/create-class" : "/join-class";
 
-        if (!response.ok) {
-          setError("Không thể tải danh sách lớp học.");
-          setMyClasses([]);
-          setFeedItems([]);
-          setDeadlines([]);
-          return;
-        }
-
-        const classes = Array.isArray(response.data) ? response.data : [];
-
-        setMyClasses(classes);
-        setLoading(false);
-
-        const results = await Promise.all(
-          classes
-            .filter((cls) => cls.id)
-            .map(async (cls) => {
-              const [announcements, assignments] = await Promise.all([
-                safeFetch(`${API_BASE_URL}/api/announcement/class/${cls.id}`, {
-                  headers,
-                }),
-                safeFetch(
-                  `${API_BASE_URL}/api/assignment/class/${cls.id}/upcoming`,
-                  { headers },
-                ),
-              ]);
-
-              return {
-                classroom: cls,
-                announcements,
-                assignments,
-              };
-            }),
-        );
-
-        if (!active) return;
-
-        const activities = [];
-        const upcomingAssignments = [];
-
-        let hasActivityError = false;
-
-        results.forEach((result) => {
-          const { classroom, announcements, assignments } = result;
-
-          if (!announcements.ok || !assignments.ok) {
-            hasActivityError = true;
-          }
-
-          if (announcements.ok && Array.isArray(announcements.data)) {
-            announcements.data.forEach((item) => {
-              activities.push({
-                id: item.id,
-                type: "announcement",
-                classId: classroom.id,
-                className: classroom.name,
-                title: item.title,
-                preview: item.content,
-                createdAt: item.createdAt,
-              });
-            });
-          }
-
-          if (assignments.ok && Array.isArray(assignments.data)) {
-            assignments.data.forEach((item) => {
-              activities.push({
-                id: item.id,
-                type: "assignment",
-                classId: classroom.id,
-                className: classroom.name,
-                title: item.title,
-                preview: item.description,
-                createdAt: item.createdAt,
-                dueDate: item.dueDate,
-              });
-
-              upcomingAssignments.push({
-                ...item,
-                classId: classroom.id,
-                className: classroom.name,
-              });
-            });
-          }
-        });
-
-        activities.sort(
-          (a, b) =>
-            (parseDate(b.createdAt)?.getTime() || 0) -
-            (parseDate(a.createdAt)?.getTime() || 0),
-        );
-
-        const upcoming = upcomingAssignments
-          .filter(
-            (item) => (parseDate(item.dueDate)?.getTime() || 0) > Date.now(),
-          )
-          .sort((a, b) => parseDate(a.dueDate) - parseDate(b.dueDate))
-          .slice(0, 5);
-
-        setFeedItems(activities);
-        setDeadlines(upcoming);
-        setActivityError(hasActivityError);
-      } catch (error) {
-        console.error("home:", error);
-
-        if (active) {
-          setError("Đã xảy ra lỗi khi tải dữ liệu.");
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-          setLoadingActivity(false);
-        }
-      }
-    };
-
-    fetchDashboard();
-
-    return () => {
-      active = false;
-    };
-  }, [token]);
+  const classActionLabel = isTeacher ? "Tạo lớp học" : "Tham gia lớp";
 
   return (
     <div className="home-page">
@@ -398,19 +246,23 @@ export default function Home() {
               </p>
             </div>
 
-            <Link
-              to={isTeacher ? "/create-class" : "/join-class"}
-              className="primary-button"
-            >
+            <Link to={classActionPath} className="primary-button">
               {isTeacher ? (
                 <Plus size={17} strokeWidth={1.8} />
               ) : (
                 <LogIn size={17} strokeWidth={1.8} />
               )}
 
-              <span>{isTeacher ? "Tạo lớp học" : "Tham gia lớp"}</span>
+              <span>{classActionLabel}</span>
             </Link>
           </div>
+
+          {activityError && (
+            <p className="panel-empty error-state">
+              Không thể cập nhật dữ liệu mới nhất. Đang hiển thị dữ liệu đã tải
+              trước đó.
+            </p>
+          )}
 
           {loading ? (
             <div className="empty-state">
@@ -419,6 +271,15 @@ export default function Home() {
           ) : error ? (
             <div className="empty-state error-state">
               <p>{error}</p>
+
+              <button
+                type="button"
+                className="primary-button"
+                disabled={isFetching}
+                onClick={() => refetch()}
+              >
+                {isFetching ? "Đang tải lại..." : "Thử lại"}
+              </button>
             </div>
           ) : myClasses.length === 0 ? (
             <div className="empty-state">
@@ -432,11 +293,8 @@ export default function Home() {
                   : "Tham gia lớp học bằng mã lớp của giáo viên."}
               </p>
 
-              <Link
-                to={isTeacher ? "/create-class" : "/join-class"}
-                className="text-link"
-              >
-                {isTeacher ? "Tạo lớp học" : "Tham gia lớp"}
+              <Link to={classActionPath} className="text-link">
+                {classActionLabel}
               </Link>
             </div>
           ) : (
@@ -466,9 +324,15 @@ export default function Home() {
                 <p className="panel-empty">Đang tải thông báo...</p>
               ) : (
                 <>
-                  {(activityError || error) && (
+                  {error && (
                     <p className="panel-empty error-state">
-                      Một số thông báo chưa tải được.
+                      Không thể tải thông báo.
+                    </p>
+                  )}
+
+                  {activityError && (
+                    <p className="panel-empty error-state">
+                      Thông báo chưa được cập nhật.
                     </p>
                   )}
 
@@ -500,9 +364,15 @@ export default function Home() {
                 <p className="panel-empty">Đang tải bài tập...</p>
               ) : (
                 <>
-                  {(activityError || error) && (
+                  {error && (
                     <p className="panel-empty error-state">
-                      Một số dữ liệu bài tập chưa tải được.
+                      Không thể tải dữ liệu bài tập.
+                    </p>
+                  )}
+
+                  {activityError && (
+                    <p className="panel-empty error-state">
+                      Dữ liệu bài tập chưa được cập nhật.
                     </p>
                   )}
 

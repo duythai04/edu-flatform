@@ -12,8 +12,15 @@ import {
 } from "lucide-react";
 
 import { AuthContext } from "../../../contexts/AuthContext";
-import { API_BASE_URL } from "../../../config/api";
-import { safeFetch } from "../../../config/fetchHelper";
+
+import { useDashboard } from "../../../hooks/useDashboard";
+
+import {
+  getDashboardActivities,
+  getLastReadTime,
+  getUnreadCount,
+  getNotificationStorageKey,
+} from "../../../utils/dashboardUtils";
 
 import "./Sidebar.scss";
 
@@ -32,109 +39,53 @@ const tools = [
 export default function Sidebar({ isOpen, onClose }) {
   const { user } = useContext(AuthContext);
 
-  const [myClasses, setMyClasses] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const { data, isLoading, isError } = useDashboard();
 
-  const token = localStorage.getItem("token");
-  const isTeacher = (user?.role || user?.Role) === "Teacher";
+  const userId = user?.id;
+
+  const [readVersion, setReadVersion] = useState(0);
+
+  const myClasses = data?.classrooms ?? [];
+
+  const loading = isLoading;
+  const error = isError && !data;
+
+  const isTeacher = user?.role?.toLowerCase() === "teacher";
+
   const classActionPath = isTeacher ? "/create-class" : "/join-class";
 
+  const activities = getDashboardActivities(data);
+
+  const lastReadTime = getLastReadTime(userId);
+
+  const unreadCount = getUnreadCount(activities, lastReadTime);
+
   useEffect(() => {
-    let active = true;
-
-    const fetchData = async () => {
-      if (!token) return;
-
-      const headers = {
-        Authorization: `Bearer ${token}`,
-      };
-
-      try {
-        const response = await safeFetch(`${API_BASE_URL}/api/classroom/my`, {
-          headers,
-        });
-
-        if (!active) return;
-
-        if (!response.ok) {
-          setError(true);
-          return;
-        }
-
-        const classes = Array.isArray(response.data) ? response.data : [];
-
-        setMyClasses(classes);
-        setError(false);
-
-        if (!classes.length) {
-          setUnreadCount(0);
-          return;
-        }
-
-        const requests = classes
-          .filter((cls) => cls.id)
-          .flatMap((cls) => [
-            safeFetch(`${API_BASE_URL}/api/announcement/class/${cls.id}`, {
-              headers,
-            }),
-            safeFetch(
-              `${API_BASE_URL}/api/assignment/class/${cls.id}/upcoming`,
-              { headers },
-            ),
-          ]);
-
-        const results = await Promise.all(requests);
-
-        const lastRead = localStorage.getItem("lastReadNotifications");
-        const lastReadDate = lastRead ? new Date(lastRead) : new Date(0);
-
-        const total = results.reduce((count, result) => {
-          if (!result?.ok || !Array.isArray(result.data)) {
-            return count;
-          }
-
-          return (
-            count +
-            result.data.filter(
-              (item) =>
-                item?.createdAt && new Date(item.createdAt) > lastReadDate,
-            ).length
-          );
-        }, 0);
-
-        if (active) setUnreadCount(total);
-      } catch (error) {
-        console.error("sidebar:", error);
-
-        if (active) setError(true);
-      } finally {
-        if (active) setLoading(false);
+    const refreshUnread = (event) => {
+      if (
+        event.type === "storage" &&
+        event.key !== getNotificationStorageKey(userId)
+      ) {
+        return;
       }
+
+      if (event.detail?.userId && event.detail.userId !== userId) {
+        return;
+      }
+
+      setReadVersion((previous) => previous + 1);
     };
 
-    if (token) {
-      fetchData();
-    } else {
-      setMyClasses([]);
-      setUnreadCount(0);
-      setLoading(false);
-    }
+    window.addEventListener("notificationsRead", refreshUnread);
 
-    window.addEventListener("notificationsRead", fetchData);
+    window.addEventListener("storage", refreshUnread);
 
     return () => {
-      active = false;
-      window.removeEventListener("notificationsRead", fetchData);
-    };
-  }, [token]);
+      window.removeEventListener("notificationsRead", refreshUnread);
 
-  const handleItemClick = () => {
-    if (window.innerWidth <= 1024) {
-      onClose?.();
-    }
-  };
+      window.removeEventListener("storage", refreshUnread);
+    };
+  }, [userId]);
 
   const navLinkClass = ({ isActive }) => `nav-item${isActive ? " active" : ""}`;
 
