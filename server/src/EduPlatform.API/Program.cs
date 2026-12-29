@@ -20,6 +20,8 @@ builder.Services.AddCors(options =>
     {
         policy
             .WithOrigins(
+                "https://classnova.io.vn",
+                "https://www.classnova.io.vn",
                 "https://edu-flatform-project.vercel.app",
                 "http://localhost:5173"
             )
