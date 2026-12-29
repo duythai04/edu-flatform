@@ -581,3 +581,13 @@
     }
   }
 }
+
+.cc-root {
+  .cc-header,
+  .cc-layout {
+    width: 100%;
+    max-width: 1150px;
+    margin-inline: auto;
+    box-sizing: border-box;
+  }
+}

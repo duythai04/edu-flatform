@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   Users,
   GraduationCap,
+  UserCheck,
 } from "lucide-react";
 
 import { AuthContext } from "../../../contexts/AuthContext";
@@ -30,9 +31,26 @@ const navigation = [
 ];
 
 const tools = [
-  { icon: GraduationCap, label: "Chấm điểm", path: "/grading" },
-  { icon: ClipboardCheck, label: "Bài tập", path: "/assignments" },
-  { icon: Users, label: "Học sinh", path: "/students" },
+  {
+    icon: GraduationCap,
+    label: "Chấm điểm",
+    path: "/grading",
+  },
+  {
+    icon: ClipboardCheck,
+    label: "Bài tập",
+    path: "/assignments",
+  },
+  {
+    icon: Users,
+    label: "Học sinh",
+    path: "/students",
+  },
+  {
+    icon: UserCheck,
+    label: "Điểm danh",
+    path: "/attendance",
+  },
 ];
 
 export default function Sidebar({ isOpen, onClose }) {

@@ -5,6 +5,7 @@ import {
   Routes,
   Route,
   Navigate,
+  Outlet,
 } from "react-router-dom";
 
 import { AuthContext } from "./contexts/AuthContext";
@@ -20,6 +21,10 @@ import ClassroomDetail from "./pages/ClassroomDetail/ClassDetail";
 import AssignmentDetail from "./pages/AssignmentDetail/AssignmentDetail";
 import SubmissionList from "./pages/SubmissionList/SubmissionList";
 import NotificationPage from "./pages/NotificationPage/NotificationPage";
+import LandingPage from "./pages/LandingPage/LandingPage";
+import Attendance from "./pages/Attendance/Attendance";
+
+import { AttendanceCheckIn } from "./pages/Attendance/AttendanceQr";
 
 import "./App.css";
 
@@ -71,26 +76,7 @@ function AppLayout() {
           }`}
         >
           <div className="page-container">
-            <Routes>
-              <Route path="/" element={<Home />} />
-
-              <Route path="/create-class" element={<CreateClass />} />
-
-              <Route path="/join-class" element={<JoinClass />} />
-
-              <Route path="/class/:id" element={<ClassroomDetail />} />
-
-              <Route path="/assignment/:id" element={<AssignmentDetail />} />
-
-              <Route path="/notifications" element={<NotificationPage />} />
-
-              <Route
-                path="/assignment/:id/submissions"
-                element={<SubmissionList />}
-              />
-
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            <Outlet />
           </div>
         </main>
       </div>
@@ -101,30 +87,106 @@ function AppLayout() {
 function App() {
   const { token, user, login } = useContext(AuthContext);
 
+  const isAuthenticated = Boolean(token && user);
+
+  const isTeacher = String(user?.role ?? "").toLowerCase() === "teacher";
+
   return (
     <Router>
       <Routes>
         <Route
-          path="/auth"
+          path="/login"
           element={
-            token ? (
+            isAuthenticated ? (
               <Navigate to="/" replace />
             ) : (
-              <AuthMain onLoginSuccess={login} />
+              <AuthMain
+                key="login"
+                initialView="LOGIN"
+                onLoginSuccess={login}
+              />
             )
           }
         />
 
         <Route
-          path="*"
+          path="/register"
           element={
-            token && user ? (
-              <AppLayout key={user.id} />
+            isAuthenticated ? (
+              <Navigate to="/" replace />
             ) : (
-              <Navigate to="/auth" replace />
+              <AuthMain
+                key="register"
+                initialView="ROLE_SELECT"
+                onLoginSuccess={login}
+              />
             )
           }
         />
+
+        <Route path="/auth" element={<Navigate to="/login" replace />} />
+
+        <Route
+          path="/attendance/check-in"
+          element={
+            isAuthenticated ? (
+              <AttendanceCheckIn key={user.id} />
+            ) : (
+              <AuthMain
+                key="attendance-check-in"
+                initialView="LOGIN"
+                onLoginSuccess={login}
+              />
+            )
+          }
+        />
+
+        {isAuthenticated ? (
+          <Route element={<AppLayout key={user.id} />}>
+            <Route path="/" element={<Home />} />
+
+            <Route path="/create-class" element={<CreateClass />} />
+
+            <Route path="/join-class" element={<JoinClass />} />
+
+            <Route path="/class/:id" element={<ClassroomDetail />} />
+
+            <Route path="/assignment/:id" element={<AssignmentDetail />} />
+
+            <Route
+              path="/assignment/:id/submissions"
+              element={<SubmissionList />}
+            />
+
+            <Route path="/notifications" element={<NotificationPage />} />
+
+            <Route path="/attendance" element={<Attendance />} />
+
+            <Route
+              path="/attendance/:id"
+              element={
+                isTeacher ? (
+                  <Attendance />
+                ) : (
+                  <Navigate to="/attendance" replace />
+                )
+              }
+            />
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        ) : (
+          <>
+            <Route
+              path="/"
+              element={
+                <LandingPage loginPath="/login" registerPath="/register" />
+              }
+            />
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </>
+        )}
       </Routes>
     </Router>
   );
