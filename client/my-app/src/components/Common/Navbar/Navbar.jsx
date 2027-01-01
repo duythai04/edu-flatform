@@ -61,8 +61,8 @@ const Navbar = ({ onToggleSidebar }) => {
         </button>
 
         <Link to="/" className="navbar-logo">
-          <span className="logo-icon">E</span>
-          <span className="logo-text">EduClass</span>
+          <span className="logo-icon">C</span>
+          <span className="logo-text">ClassNova</span>
         </Link>
 
         <span className="navbar-separator" />

@@ -36,10 +36,10 @@ export default function AuthMain({ onLoginSuccess }) {
     <div className="auth-overlay">
       <header className="auth-header">
         <div className="auth-brand">
-          <span className="auth-brand-icon">E</span>
+          <span className="auth-brand-icon">C</span>
 
           <div>
-            <span className="auth-brand-name">EduClass</span>
+            <span className="auth-brand-name">ClassNova</span>
             <span className="auth-brand-description">
               Hệ thống quản lý học tập
             </span>
