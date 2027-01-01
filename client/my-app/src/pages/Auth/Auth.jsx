@@ -6,9 +6,13 @@ import LoginForm from "./LoginForm/LoginForm";
 
 import "./Auth.scss";
 
-export default function AuthMain({ onLoginSuccess }) {
-  const [view, setView] = useState("LOGIN");
+export default function AuthMain({ onLoginSuccess, initialView = "LOGIN" }) {
+  const [view, setView] = useState(() =>
+    initialView === "ROLE_SELECT" ? "ROLE_SELECT" : "LOGIN",
+  );
+
   const [role, setRole] = useState(null);
+
   const [successMessage, setSuccessMessage] = useState("");
 
   const handleSelectRole = (selectedRole) => {
@@ -29,6 +33,7 @@ export default function AuthMain({ onLoginSuccess }) {
 
   const handleRegisterSuccess = () => {
     setSuccessMessage("Đăng ký tài khoản thành công. Vui lòng đăng nhập.");
+
     setView("LOGIN");
   };
 
@@ -40,6 +45,7 @@ export default function AuthMain({ onLoginSuccess }) {
 
           <div>
             <span className="auth-brand-name">ClassNova</span>
+
             <span className="auth-brand-description">
               Hệ thống quản lý học tập
             </span>
@@ -49,7 +55,7 @@ export default function AuthMain({ onLoginSuccess }) {
         <span className="auth-header-label">Cổng thông tin học tập</span>
       </header>
 
-      <main className="auth-content">
+      <main className="auth-content auth-background">
         <div className="auth-container">
           <aside className="auth-introduction">
             <span className="auth-intro-label">NỀN TẢNG GIÁO DỤC</span>
@@ -63,29 +69,32 @@ export default function AuthMain({ onLoginSuccess }) {
             <div className="auth-intro-divider" />
 
             <p>
-              EduClass hỗ trợ giáo viên tổ chức lớp học, quản lý bài tập và kết
+              ClassNova hỗ trợ giáo viên tổ chức lớp học, quản lý bài tập và kết
               nối với học sinh trong một môi trường học tập trực tuyến.
             </p>
 
             <div className="auth-intro-features">
               <div>
                 <span>01</span>
+
                 <p>Quản lý lớp học và tài liệu</p>
               </div>
 
               <div>
                 <span>02</span>
+
                 <p>Giao bài, nộp bài và chấm điểm</p>
               </div>
 
               <div>
                 <span>03</span>
+
                 <p>Trao đổi và theo dõi học tập</p>
               </div>
             </div>
 
             <div className="auth-intro-footer">
-              EduClass Learning Management System
+              ClassNova Learning Management System
             </div>
           </aside>
 
@@ -118,7 +127,7 @@ export default function AuthMain({ onLoginSuccess }) {
       </main>
 
       <footer className="auth-site-footer">
-        <span>© {new Date().getFullYear()} EduClass</span>
+        <span>© {new Date().getFullYear()} ClassNova</span>
 
         <span>Hệ thống quản lý học tập trực tuyến</span>
       </footer>
