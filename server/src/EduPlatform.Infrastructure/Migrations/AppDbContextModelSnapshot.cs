@@ -235,6 +235,50 @@ namespace EduPlatform.Infrastructure.Migrations
                     b.ToTable("AttendanceSessions", (string)null);
                 });
 
+            modelBuilder.Entity("EduPlatform.Domain.Entities.ClassSchedule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ClassroomId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreateAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<DateTime>("EndAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<DateTime>("StartAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<DateTime?>("UpdateAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassroomId", "IsDeleted", "StartAtUtc");
+
+                    b.ToTable("ClassSchedules", (string)null);
+                });
+
             modelBuilder.Entity("EduPlatform.Domain.Entities.Classroom", b =>
                 {
                     b.Property<Guid>("Id")
@@ -513,6 +557,17 @@ namespace EduPlatform.Infrastructure.Migrations
                     b.Navigation("Classroom");
 
                     b.Navigation("CreatedBy");
+                });
+
+            modelBuilder.Entity("EduPlatform.Domain.Entities.ClassSchedule", b =>
+                {
+                    b.HasOne("EduPlatform.Domain.Entities.Classroom", "Classroom")
+                        .WithMany()
+                        .HasForeignKey("ClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Classroom");
                 });
 
             modelBuilder.Entity("EduPlatform.Domain.Entities.Classroom", b =>

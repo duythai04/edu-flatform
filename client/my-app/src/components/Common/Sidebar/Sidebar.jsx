@@ -220,7 +220,7 @@ export default function Sidebar({ isOpen, onClose }) {
         </nav>
 
         <div className="sidebar-footer">
-          <span>EduClass</span>
+          <span>ClassNova</span>
           <small>Hệ thống quản lý học tập</small>
         </div>
       </aside>

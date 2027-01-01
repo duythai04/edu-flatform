@@ -1,5 +1,7 @@
 using EduPlatform.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using EduPlatform.Infrastructure.Persistence.Configurations;
+
 
 namespace EduPlatform.Infrastructure.Persistence;
 
@@ -19,7 +21,7 @@ public class AppDbContext : DbContext
 
     public DbSet<AttendanceSession> AttendanceSessions { get; set; }
     public DbSet<AttendanceRecord> AttendanceRecords { get; set; }
-
+    public DbSet<ClassSchedule> ClassSchedules { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -47,6 +49,8 @@ public class AppDbContext : DbContext
             .WithMany(u => u.Comments)
             .HasForeignKey(c => c.UserId)
             .OnDelete(DeleteBehavior.NoAction);
+
+
 
         modelBuilder.Entity<AttendanceSession>(entity =>
         {
@@ -109,5 +113,9 @@ public class AppDbContext : DbContext
                 r.StudentId
             }).IsUnique();
         });
+
+        modelBuilder.ApplyConfiguration(
+            new ClassScheduleConfiguration()
+        );
     }
 }

@@ -23,6 +23,7 @@ import SubmissionList from "./pages/SubmissionList/SubmissionList";
 import NotificationPage from "./pages/NotificationPage/NotificationPage";
 import LandingPage from "./pages/LandingPage/LandingPage";
 import Attendance from "./pages/Attendance/Attendance";
+import Calendar from "./pages/Calendar/Calendar";
 
 import { AttendanceCheckIn } from "./pages/Attendance/AttendanceQr";
 
@@ -159,6 +160,8 @@ function App() {
             />
 
             <Route path="/notifications" element={<NotificationPage />} />
+
+            <Route path="/calendar" element={<Calendar />} />
 
             <Route path="/attendance" element={<Attendance />} />
 

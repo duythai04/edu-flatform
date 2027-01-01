@@ -951,3 +951,492 @@
     }
   }
 }
+
+.class-detail-page {
+  --cd-heading: #20384e;
+  --cd-text: #283541;
+  --cd-secondary: #536474;
+  --cd-border: #d9dfe5;
+
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  color: var(--cd-text);
+
+  .back-link {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--cd-secondary);
+
+    &:hover {
+      color: var(--cd-heading);
+    }
+  }
+
+  // banner lớp học
+
+  .classroom-cover {
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .classroom-cover-info {
+    h1 {
+      margin-bottom: 14px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.5px;
+      color: #fff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    p {
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.7;
+      color: #f0f4f8;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  .classroom-cover-role {
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    background: rgba(20, 35, 50, 0.65);
+  }
+
+  .classroom-description {
+    margin-top: 22px;
+    margin-bottom: 24px;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.8;
+    color: var(--cd-secondary);
+  }
+
+  // thông tin tổng quan lớp
+
+  .classroom-summary {
+    gap: 24px;
+    border-top-color: var(--cd-border);
+  }
+
+  .summary-item {
+    font-size: 14px;
+    color: var(--cd-secondary);
+
+    strong {
+      color: var(--cd-heading);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    svg {
+      color: #425e75;
+    }
+
+    small {
+      font-size: 12px;
+      color: var(--cd-secondary);
+    }
+  }
+
+  // thanh điều hướng
+
+  .classroom-tabs {
+    background: #fff;
+    border-color: var(--cd-border);
+  }
+
+  .classroom-tab {
+    gap: 9px;
+    padding: 18px 15px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #536474;
+
+    transition:
+      color 0.15s ease,
+      background 0.15s ease;
+
+    &:hover {
+      background: #f4f7f9;
+      color: var(--cd-heading);
+    }
+
+    &.active {
+      color: var(--cd-heading);
+      font-weight: 700;
+      border-bottom-color: var(--cd-heading);
+    }
+  }
+
+  // tiêu đề bảng tin
+
+  .section-heading {
+    margin-bottom: 20px;
+
+    h2 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--cd-heading);
+    }
+
+    span,
+    p {
+      font-size: 13px;
+      color: var(--cd-secondary);
+    }
+  }
+
+  // bài đăng trong lớp học
+
+  .feed-list {
+    gap: 20px;
+  }
+
+  .feed-item {
+    background: #fff;
+    border: 1px solid var(--cd-border);
+    border-radius: 4px;
+    box-shadow: 0 2px 5px rgba(36, 59, 83, 0.025);
+
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+
+    &:hover {
+      border-color: #b8c5d0;
+      box-shadow: 0 3px 8px rgba(36, 59, 83, 0.05);
+    }
+  }
+
+  .feed-item-header {
+    padding: 22px 24px 0;
+    gap: 13px;
+  }
+
+  .feed-icon {
+    width: 42px;
+    height: 42px;
+    background: #edf2f6;
+    border: 1px solid #dce4eb;
+    border-radius: 4px;
+    color: var(--cd-heading);
+  }
+
+  .feed-meta {
+    strong {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: var(--cd-heading);
+    }
+
+    span {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #647483;
+    }
+  }
+
+  .feed-item-body {
+    padding: 20px 24px 24px;
+
+    h3 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: var(--cd-heading);
+      overflow-wrap: anywhere;
+    }
+
+    p {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1.85;
+      color: var(--cd-text);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .assignment-title {
+      display: inline-block;
+      margin-bottom: 12px;
+      color: var(--cd-heading);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.5;
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+    }
+  }
+
+  .feed-deadline {
+    margin-top: 16px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.6;
+    color: #8c5b21;
+  }
+
+  .feed-item-footer {
+    padding: 14px 24px;
+    background: #fcfcfd;
+    border-top: 1px solid #e1e6eb;
+  }
+
+  .comment-button {
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #425e75;
+
+    &:hover {
+      color: var(--cd-heading);
+    }
+  }
+
+  // bảng thông tin bên phải
+
+  .stream-aside {
+    gap: 20px;
+  }
+
+  .information-panel {
+    border: 1px solid var(--cd-border);
+    border-radius: 4px;
+    background: #fff;
+  }
+
+  .panel-heading {
+    padding: 17px 20px;
+    background: #fcfcfd;
+    border-bottom: 1px solid #e1e6eb;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: var(--cd-heading);
+    }
+  }
+
+  .information-list {
+    padding: 20px;
+
+    dt {
+      margin-bottom: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--cd-secondary);
+    }
+
+    dd {
+      margin: 0 0 22px;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: var(--cd-heading);
+      overflow-wrap: anywhere;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+  }
+
+  .upcoming-item {
+    padding: 13px 16px;
+
+    strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: var(--cd-heading);
+    }
+
+    span {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--cd-secondary);
+    }
+  }
+
+  .panel-empty,
+  .empty-state {
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--cd-secondary);
+  }
+
+  // biểu mẫu đăng thông báo
+
+  .announcement-form-body {
+    textarea {
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--cd-text);
+
+      &::placeholder {
+        color: #758391;
+      }
+    }
+  }
+
+  .primary-button,
+  .secondary-button {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  // danh sách bài tập
+
+  .assignment-table {
+    th {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--cd-heading);
+      background: #f0f3f6;
+    }
+
+    td {
+      font-size: 14px;
+      color: var(--cd-text);
+    }
+  }
+
+  .assignment-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--cd-heading);
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+
+  // danh sách thành viên
+
+  .person-info {
+    strong {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--cd-heading);
+    }
+
+    small {
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--cd-secondary);
+    }
+  }
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid #526d82;
+    outline-offset: 3px;
+  }
+}
+
+// responsive
+
+@media (max-width: 768px) {
+  .class-detail-page {
+    .classroom-cover-info {
+      h1 {
+        font-size: 29px;
+      }
+
+      p {
+        font-size: 13px;
+      }
+    }
+
+    .section-heading h2 {
+      font-size: 21px;
+    }
+
+    .classroom-summary {
+      gap: 16px;
+    }
+
+    .classroom-tab {
+      font-size: 13px;
+      padding: 14px 10px;
+    }
+
+    .feed-item-header {
+      padding: 18px 16px 0;
+    }
+
+    .feed-item-body {
+      padding: 18px 16px;
+
+      h3,
+      .assignment-title {
+        font-size: 16px;
+      }
+
+      p {
+        font-size: 14px;
+        line-height: 1.8;
+      }
+    }
+
+    .feed-item-footer {
+      padding: 13px 16px;
+    }
+
+    .information-list {
+      padding: 16px;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .class-detail-page {
+    .classroom-cover-info h1 {
+      font-size: 26px;
+    }
+
+    .summary-item {
+      font-size: 12px;
+    }
+
+    .feed-icon {
+      width: 36px;
+      height: 36px;
+    }
+
+    .feed-item-header {
+      gap: 10px;
+    }
+
+    .feed-meta strong {
+      font-size: 13px;
+    }
+
+    .feed-meta span {
+      font-size: 11px;
+    }
+  }
+}

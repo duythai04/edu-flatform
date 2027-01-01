@@ -121,6 +121,8 @@ builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 
 builder.Services.AddScoped<IAttendanceQrService, AttendanceQrService>();
 
+builder.Services.AddScoped<ICalendarService, CalendarService>();
+
 var supabaseUrl =
     builder.Configuration["Supabase:Url"]?.Trim();
 
