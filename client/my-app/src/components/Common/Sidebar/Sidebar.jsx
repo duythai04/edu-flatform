@@ -1,5 +1,6 @@
 import { useState, useEffect, useContext } from "react";
 import { Link, NavLink } from "react-router-dom";
+
 import {
   Home,
   Bell,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { AuthContext } from "../../../contexts/AuthContext";
+
 import { useDashboard } from "../../../hooks/useDashboard";
 
 import {
@@ -25,9 +27,21 @@ import {
 import "./Sidebar.scss";
 
 const navigation = [
-  { icon: Home, label: "Trang chủ", path: "/" },
-  { icon: Bell, label: "Thông báo", path: "/notifications" },
-  { icon: Calendar, label: "Lịch học", path: "/calendar" },
+  {
+    icon: Home,
+    label: "Trang chủ",
+    path: "/",
+  },
+  {
+    icon: Bell,
+    label: "Thông báo",
+    path: "/notifications",
+  },
+  {
+    icon: Calendar,
+    label: "Lịch học",
+    path: "/calendar",
+  },
 ];
 
 const tools = [
@@ -53,6 +67,8 @@ const tools = [
   },
 ];
 
+const MAX_VISIBLE_CLASSES = 3;
+
 export default function Sidebar({ isOpen, onClose }) {
   const { user } = useContext(AuthContext);
 
@@ -65,11 +81,15 @@ export default function Sidebar({ isOpen, onClose }) {
   const myClasses = data?.classrooms ?? [];
 
   const loading = isLoading;
+
   const error = isError && !data;
 
-  const isTeacher = user?.role?.toLowerCase() === "teacher";
+  const isTeacher =
+    String(user?.role ?? user?.Role ?? "").toLowerCase() === "teacher";
 
   const classActionPath = isTeacher ? "/create-class" : "/join-class";
+
+  const isClassListScrollable = myClasses.length > MAX_VISIBLE_CLASSES;
 
   const activities = getDashboardActivities(data);
 
@@ -170,21 +190,32 @@ export default function Sidebar({ isOpen, onClose }) {
               <p className="empty-msg">Chưa có lớp học.</p>
             )}
 
-            {myClasses.map((cls) => (
-              <NavLink
-                key={cls.id}
-                to={`/class/${cls.id}`}
-                className={navLinkClass}
-                onClick={handleItemClick}
-                title={cls.name}
+            {myClasses.length > 0 && (
+              <div
+                className={`sidebar-classes${
+                  isClassListScrollable ? " scrollable" : ""
+                }`}
+                role="region"
+                aria-label="Danh sách lớp học"
+                tabIndex={isClassListScrollable ? 0 : undefined}
               >
-                <div className="class-item-inner">
-                  <BookOpen size={17} strokeWidth={1.7} />
+                {myClasses.map((cls) => (
+                  <NavLink
+                    key={cls.id}
+                    to={`/class/${cls.id}`}
+                    className={navLinkClass}
+                    onClick={handleItemClick}
+                    title={cls.name}
+                  >
+                    <div className="class-item-inner">
+                      <BookOpen size={17} strokeWidth={1.7} />
 
-                  <span className="class-name">{cls.name}</span>
-                </div>
-              </NavLink>
-            ))}
+                      <span className="class-name">{cls.name}</span>
+                    </div>
+                  </NavLink>
+                ))}
+              </div>
+            )}
 
             <Link
               to={classActionPath}
@@ -226,6 +257,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
         <div className="sidebar-footer">
           <span>ClassNova</span>
+
           <small>Hệ thống quản lý học tập</small>
         </div>
       </aside>
