@@ -24,8 +24,10 @@ import NotificationPage from "./pages/NotificationPage/NotificationPage";
 import LandingPage from "./pages/LandingPage/LandingPage";
 import Attendance from "./pages/Attendance/Attendance";
 import Calendar from "./pages/Calendar/Calendar";
-
+import Students from "./pages/Students/Students";
 import { AttendanceCheckIn } from "./pages/Attendance/AttendanceQr";
+import Assignments from "./pages/Assignments/Assignments";
+import Grading from "./pages/Grading/Grading";
 
 import "./App.css";
 
@@ -154,9 +156,24 @@ function App() {
 
             <Route path="/assignment/:id" element={<AssignmentDetail />} />
 
+            <Route path="/assignments" element={<Assignments />} />
+
+            <Route
+              path="/grading"
+              element={
+                isTeacher ? <Grading /> : <Navigate to="/assignments" replace />
+              }
+            />
+
             <Route
               path="/assignment/:id/submissions"
-              element={<SubmissionList />}
+              element={
+                isTeacher ? (
+                  <SubmissionList />
+                ) : (
+                  <Navigate to="/assignments" replace />
+                )
+              }
             />
 
             <Route path="/notifications" element={<NotificationPage />} />
@@ -164,6 +181,11 @@ function App() {
             <Route path="/calendar" element={<Calendar />} />
 
             <Route path="/attendance" element={<Attendance />} />
+
+            <Route
+              path="/students"
+              element={isTeacher ? <Students /> : <Navigate to="/" replace />}
+            />
 
             <Route
               path="/attendance/:id"

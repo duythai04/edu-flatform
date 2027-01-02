@@ -123,6 +123,10 @@ builder.Services.AddScoped<IAttendanceQrService, AttendanceQrService>();
 
 builder.Services.AddScoped<ICalendarService, CalendarService>();
 
+builder.Services.AddScoped<IStudentManagementService, StudentManagementService>();
+
+builder.Services.AddScoped<IClassroomPeopleService,ClassroomPeopleService>();
+
 var supabaseUrl =
     builder.Configuration["Supabase:Url"]?.Trim();
 

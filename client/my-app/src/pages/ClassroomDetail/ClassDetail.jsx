@@ -1,4 +1,4 @@
-import { useState, useMemo, useContext } from "react";
+import { useState, useMemo, useContext, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, Link } from "react-router-dom";
 import {
@@ -675,8 +675,53 @@ function PersonRow({ name, role, isCurrentUser }) {
   );
 }
 
-function People({ classData, currentUserId, isTeacher }) {
-  const students = classData.students ?? EMPTY_LIST;
+function People({ classData, currentUserId, isTeacher, token }) {
+  const PAGE_SIZE = 50;
+
+  const [page, setPage] = useState(1);
+
+  const peopleQuery = useQuery({
+    ...queryOptions,
+
+    queryKey: ["classroom-people", currentUserId, classData.id, page],
+
+    enabled: Boolean(currentUserId && classData.id && token),
+
+    staleTime: 0,
+
+    refetchOnWindowFocus: true,
+
+    queryFn: async ({ signal }) => {
+      const data = await fetchJson(
+        `/api/classroom/${classData.id}/people?page=${page}&pageSize=${PAGE_SIZE}`,
+        token,
+        signal,
+      );
+
+      if (
+        !Array.isArray(data?.students) ||
+        !Number.isInteger(data?.studentCount)
+      ) {
+        throw new Error("Dữ liệu thành viên không hợp lệ.");
+      }
+
+      return data;
+    },
+  });
+
+  const people = peopleQuery.data;
+
+  const students = people?.students ?? EMPTY_LIST;
+
+  const studentCount = people?.studentCount ?? 0;
+
+  const totalPages = Math.max(1, Math.ceil(studentCount / PAGE_SIZE));
+
+  useEffect(() => {
+    if (people && page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [people, page, totalPages]);
 
   return (
     <section className="people-section">
@@ -686,7 +731,13 @@ function People({ classData, currentUserId, isTeacher }) {
         </div>
 
         <div className="people-list">
-          <PersonRow name={classData.teacherName} role="Giáo viên phụ trách" />
+          <PersonRow
+            name={people?.teacherName || classData.teacherName}
+            role="Giáo viên phụ trách"
+            isCurrentUser={
+              (people?.teacherId || classData.teacherId) === currentUserId
+            }
+          />
         </div>
       </div>
 
@@ -694,27 +745,79 @@ function People({ classData, currentUserId, isTeacher }) {
         <div className="section-heading">
           <h2>{isTeacher ? "Học sinh" : "Bạn cùng lớp"}</h2>
 
-          <span>{classData.studentCount ?? students.length} học sinh</span>
+          <div className="people-heading-actions">
+            {!peopleQuery.isError && people && (
+              <span>{studentCount} học sinh</span>
+            )}
+
+            {isTeacher && (
+              <Link
+                to={`/students?classroomId=${classData.id}`}
+                className="secondary-button"
+              >
+                <Users size={15} />
+                Quản lý học sinh
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="people-list">
-          {students.length === 0 ? (
-            <p className="panel-empty">
-              {classData.studentCount > 0
-                ? "Danh sách học sinh chưa được cung cấp."
-                : "Chưa có học sinh."}
+          {peopleQuery.isError ? (
+            <div className="people-feedback" role="alert">
+              <p>{peopleQuery.error?.message || "Không thể tải danh sách."}</p>
+
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => peopleQuery.refetch()}
+              >
+                Thử lại
+              </button>
+            </div>
+          ) : peopleQuery.isPending ? (
+            <p className="panel-empty" role="status">
+              Đang tải danh sách học sinh...
             </p>
+          ) : studentCount === 0 ? (
+            <p className="panel-empty">Chưa có học sinh.</p>
           ) : (
             students.map((student) => (
               <PersonRow
                 key={student.id}
-                name={student.name}
+                name={student.fullName}
                 role="Học sinh"
                 isCurrentUser={student.id === currentUserId}
               />
             ))
           )}
         </div>
+
+        {!peopleQuery.isError && people && (totalPages > 1 || page > 1) && (
+          <div className="people-pagination">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={page <= 1 || peopleQuery.isFetching}
+              onClick={() => setPage((previous) => previous - 1)}
+            >
+              Trang trước
+            </button>
+
+            <span>
+              Trang {page} / {totalPages}
+            </span>
+
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={page >= totalPages || peopleQuery.isFetching}
+              onClick={() => setPage((previous) => previous + 1)}
+            >
+              Trang sau
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -962,6 +1065,7 @@ function ClassDetailContent({ id, user, token }) {
             classData={classData}
             currentUserId={userId}
             isTeacher={isTeacher}
+            token={token}
           />
         )}
       </div>

@@ -1440,3 +1440,56 @@
     }
   }
 }
+
+.class-detail-page {
+  .people-heading-actions,
+  .people-pagination {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 13px;
+    color: #536474;
+  }
+
+  .people-pagination {
+    justify-content: flex-end;
+    margin-top: 16px;
+  }
+
+  .people-feedback {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px 0;
+    color: #a33b35;
+
+    p {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .person-info {
+    min-width: 0;
+
+    strong {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .people-heading-actions .secondary-button {
+    text-decoration: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .class-detail-page {
+    .people-pagination {
+      justify-content: space-between;
+      gap: 8px;
+    }
+  }
+}

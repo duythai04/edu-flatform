@@ -202,20 +202,25 @@ export default function Sidebar({ isOpen, onClose }) {
           <div className="sidebar-group">
             <h4 className="section-title">Công cụ</h4>
 
-            {tools.map(({ icon: Icon, label, path }) => (
-              <NavLink
-                key={path}
-                to={path}
-                className={navLinkClass}
-                onClick={handleItemClick}
-              >
-                <div className="nav-item-content">
-                  <Icon size={18} strokeWidth={1.7} />
+            {tools
+              .filter(
+                ({ path }) =>
+                  isTeacher || !["/grading", "/students"].includes(path),
+              )
+              .map(({ icon: Icon, label, path }) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  className={navLinkClass}
+                  onClick={handleItemClick}
+                >
+                  <div className="nav-item-content">
+                    <Icon size={18} strokeWidth={1.7} />
 
-                  <span className="nav-label">{label}</span>
-                </div>
-              </NavLink>
-            ))}
+                    <span className="nav-label">{label}</span>
+                  </div>
+                </NavLink>
+              ))}
           </div>
         </nav>
 
